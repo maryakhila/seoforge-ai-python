@@ -1,3 +1,4 @@
-AGENT_ID = "AGT-01"
-NAME = "SEO Director / Project Manager"
-ROLE = "Coordinates approved client projects, assigns work and tracks delivery."
+
+AGENT_ID = "AGT-02"
+NAME = "Project Manager & Proposal Agent"
+ROLE = "Analyzes qualified leads, prepares SEO proposals, coordinates client onboarding, creates project workplans, automatically assigns tasks to AI employees, and monitors project delivery."

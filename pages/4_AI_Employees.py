@@ -4,12 +4,12 @@ import streamlit as st
 from agents import (
     seo_director,
     lead_generator,
+    agency_web_developer,
     seo_strategist,
-    analytics_specialist,
-    seo_executive,
     technical_seo,
     content_writer,
     link_builder,
+    aeo_local_seo,
 )
 
 from services.gemini_service import generate_text, is_gemini_configured
@@ -17,19 +17,23 @@ from services.gemini_service import generate_text, is_gemini_configured
 st.title("🤖 AI Employee Management")
 
 agents = [
-    seo_director,
     lead_generator,
+    seo_director,
+    agency_web_developer,
     seo_strategist,
-    analytics_specialist,
-    seo_executive,
     technical_seo,
     content_writer,
     link_builder,
+    aeo_local_seo,
 ]
+
+agents = sorted(agents, key=lambda a: a.AGENT_ID)
 
 agent_options = {
     f"{a.AGENT_ID} - {a.NAME}": a for a in agents
 }
+
+st.success(f"Total AI Employees: {len(agents)}")
 
 selected_name = st.selectbox(
     "Choose an AI Employee",
@@ -50,7 +54,7 @@ else:
 
 task = st.text_area(
     "Assign a task",
-    placeholder="Example: Create an SEO audit checklist for a website."
+    placeholder="Enter the task for this AI employee..."
 )
 
 if st.button("🚀 Run AI Task", type="primary"):
@@ -71,21 +75,23 @@ Your assigned task:
 
 Instructions:
 - Perform the task according to your assigned role.
-- Give practical and professional SEO recommendations.
-- Do not invent website data, analytics or metrics.
-- Clearly mention assumptions and missing information.
+- Give practical and professional recommendations.
+- Never invent website data, analytics or SEO metrics.
+- Clearly identify assumptions and missing information.
+- Follow human approval requirements for high-risk actions.
+- Do not claim an action was completed unless it was actually performed.
 - Format your answer with headings and bullet points.
 """
 
         try:
-            with st.spinner("AI employee is working..."):
+            with st.spinner(f"{selected.NAME} is working..."):
                 result = generate_text(prompt)
 
-            st.success("Task completed!")
-            st.subheader("📄 AI Employee Deliverable")
+            st.success("AI task response generated!")
+            st.subheader("📄 Employee Deliverable")
             st.markdown(result)
 
         except Exception as e:
             st.error(f"Gemini API error: {e}")
 
-st.caption("Exactly 8 AI employees.")
+st.caption("SEOForge AI | 8 AI Employees")

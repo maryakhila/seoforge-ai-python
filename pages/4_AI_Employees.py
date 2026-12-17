@@ -1,79 +1,44 @@
 
 import streamlit as st
 from agents import (
-    seo_director,
-    lead_generator,
-    seo_strategist,
-    analytics_specialist,
-    seo_executive,
-    technical_seo,
-    content_writer,
-    link_builder,
+    seo_director, lead_generator, seo_strategist,
+    analytics_specialist, seo_executive, technical_seo,
+    content_writer, link_builder
 )
 
 st.title("🤖 AI Employee Management")
-st.write("Select an AI employee to view their profile.")
 
 agents = [
-    seo_director,
-    lead_generator,
-    seo_strategist,
-    analytics_specialist,
-    seo_executive,
-    technical_seo,
-    content_writer,
-    link_builder,
+    seo_director, lead_generator, seo_strategist,
+    analytics_specialist, seo_executive, technical_seo,
+    content_writer, link_builder
 ]
 
-# Initialize selected employee
-if "selected_agent" not in st.session_state:
-    st.session_state.selected_agent = None
+# Employee selection
+agent_options = {
+    f"{a.AGENT_ID} - {a.NAME}": a for a in agents
+}
 
-# Display clickable employee list
-for agent in agents:
-    with st.container(border=True):
-        col1, col2 = st.columns([4, 1])
-
-        with col1:
-            st.subheader(f"{agent.AGENT_ID} · {agent.NAME}")
-            st.write(agent.ROLE)
-
-        with col2:
-            if st.button(
-                "View Profile",
-                key=f"view_{agent.AGENT_ID}",
-                use_container_width=True
-            ):
-                st.session_state.selected_agent = agent.AGENT_ID
-
-# Show selected employee profile
-selected = next(
-    (
-        agent for agent in agents
-        if agent.AGENT_ID == st.session_state.selected_agent
-    ),
-    None
+selected_name = st.selectbox(
+    "Choose an AI Employee",
+    options=list(agent_options.keys())
 )
 
-if selected:
-    st.divider()
-    st.header("👤 Employee Profile")
+selected = agent_options[selected_name]
 
-    st.subheader(selected.NAME)
-    st.write(f"**Employee ID:** {selected.AGENT_ID}")
-    st.write(f"**Role:** {selected.ROLE}")
+st.divider()
+st.subheader(f"👤 {selected.NAME}")
+st.write(f"**Employee ID:** {selected.AGENT_ID}")
+st.write(f"**Role:** {selected.ROLE}")
 
-    st.info("Employee selected successfully.")
+st.success("Employee selected successfully!")
 
-    task = st.text_area(
-        "Assign a task",
-        placeholder="Enter the task you want this AI employee to perform..."
-    )
+task = st.text_area("Assign a task")
 
-    st.caption(
-        "Task execution with Gemini will be connected in the next step."
-    )
+if st.button("Run AI Task", type="primary"):
+    if task.strip():
+        st.info("Employee selected. Gemini task execution will be connected next.")
+    else:
+        st.warning("Please enter a task first.")
 
-st.caption(
-    "Exactly 8 AI employees. Proposal and billing are system modules, not employees."
-)
+st.caption("Exactly 8 AI employees.")

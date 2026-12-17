@@ -38,10 +38,7 @@ def generate_text(prompt: str) -> str:
 
     client = genai.Client(api_key=api_key)
 
-    model_name = os.getenv(
-        "GEMINI_MODEL",
-        "gemini-3.8-flash"
-    )
+   model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
     response = client.models.generate_content(
         model=model_name,

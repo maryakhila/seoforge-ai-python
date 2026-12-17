@@ -168,6 +168,7 @@ Use this structure:
     for task in tasks:
         rows.append({
             "task_id": str(uuid.uuid4()),
+             "client_id": None,
             "agent_id": task["owner"],
             "task_type": "SEO project task",
             "title": task["title"],

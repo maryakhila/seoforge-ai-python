@@ -12,7 +12,7 @@ from agents import (
     link_builder,
 )
 
-from services.gemini import generate_text, is_gemini_configured
+from services.gemini_service import generate_text, is_gemini_configured
 
 st.title("🤖 AI Employee Management")
 

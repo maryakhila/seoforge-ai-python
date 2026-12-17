@@ -6,72 +6,63 @@ from services.gemini_service import generate_text
 
 
 AGENT_RESPONSIBILITIES = {
-    "AGT-01": "SEO Director: coordinate the project, review the plan, monitor progress and identify dependencies.",
-    "AGT-02": "Lead Generator: research relevant potential customers and target businesses.",
-    "AGT-03": "SEO Strategist: keyword research, competitor research and SEO strategy.",
-    "AGT-04": "Analytics Specialist: analyze available website analytics and identify performance opportunities.",
-    "AGT-05": "SEO Executive: identify on-page SEO improvements and optimization tasks.",
-    "AGT-06": "Technical SEO: audit crawlability, indexing, site structure and technical issues.",
-    "AGT-07": "Content Writer: create content plans, briefs and SEO-friendly content.",
-    "AGT-08": "Link Building Specialist: research relevant backlink and digital PR opportunities."
+    "AGT-01": "SEO Director: coordinate the project and monitor progress.",
+    "AGT-02": "Lead Generator: research potential customers and businesses.",
+    "AGT-03": "SEO Strategist: keyword and competitor research.",
+    "AGT-04": "Analytics Specialist: analyze website analytics.",
+    "AGT-05": "SEO Executive: identify on-page SEO improvements.",
+    "AGT-06": "Technical SEO: audit indexing, crawling and technical issues.",
+    "AGT-07": "Content Writer: create SEO content and content plans.",
+    "AGT-08": "Link Building Specialist: research backlink opportunities."
 }
 
 
 def create_work_plan(client, website, objective, deadline):
+
     agent_details = "\n".join(
         f"{agent_id}: {role}"
         for agent_id, role in AGENT_RESPONSIBILITIES.items()
     )
 
     prompt = f"""
-You are the central orchestrator of SEOForge AI.
+You are an autonomous SEO agency project planner.
 
-Create an autonomous SEO project work plan.
+Client: {client}
+Website: {website}
+Objective: {objective}
+Deadline: {deadline}
 
-CLIENT: {client}
-WEBSITE: {website}
-OBJECTIVE: {objective}
-DEADLINE: {deadline}
-
-EXACTLY 8 AI EMPLOYEES:
+Available employees:
 {agent_details}
 
-Rules:
-1. Assign tasks based on each employee's responsibilities.
-2. Create at least one relevant task for every employee.
-3. Include dependencies where necessary.
-4. Do not invent website audit results or analytics data.
-5. Research tasks must be marked as requiring data collection.
-6. Do not perform external actions or publish anything.
-7. AGT-01 coordinates the project; it is not a ninth employee.
-8. Return valid JSON only, without markdown.
+Create a realistic SEO project work plan.
 
-Required JSON format:
+Return valid JSON only, in this format:
+
 {{
-  "project_summary": "Short project summary",
-  "tasks": [
-    {{
-      "task_id": "TASK-01",
-      "title": "Task title",
-      "description": "Detailed task instructions",
-      "owner": "AGT-01",
-      "depends_on": [],
-      "priority": "High",
-      "status": "Proposed"
-    }}
-  ]
+    "project_summary": "Project summary",
+    "tasks": [
+        {{
+            "task_id": "T001",
+            "title": "Task title",
+            "description": "Detailed task",
+            "owner": "AGT-01",
+            "priority": "High",
+            "depends_on": []
+        }}
+    ]
 }}
 
-Use only the eight employee IDs listed above.
+Create at least 8 tasks and use only the 8 employee IDs listed above.
+Do not claim that website audits or analytics have been completed.
 """
 
     response = generate_text(prompt)
 
-    # Extract JSON even if the model adds code fences
     match = re.search(r"\{.*\}", response, re.DOTALL)
 
     if not match:
-        raise ValueError("AI did not return valid JSON.")
+        raise ValueError("Gemini did not return valid JSON.")
 
     plan = json.loads(match.group())
 

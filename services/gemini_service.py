@@ -34,10 +34,11 @@ def generate_text(prompt: str) -> str:
     from google import genai
 
     client = genai.Client(api_key=api_key)
-   model_name = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3.5-flash-lite"
-)
+
+    model_name = os.getenv(
+        "GEMINI_MODEL",
+        "gemini-3.5-flash-lite"
+    )
 
     for attempt in range(3):
         try:

@@ -37,7 +37,7 @@ Available employees:
 
 Create a realistic SEO project work plan.
 
-Return valid JSON only, in this format:
+Return valid JSON only:
 
 {{
     "project_summary": "Project summary",
@@ -53,8 +53,9 @@ Return valid JSON only, in this format:
     ]
 }}
 
-Create at least 8 tasks and use only the 8 employee IDs listed above.
-Do not claim that website audits or analytics have been completed.
+Create at least 8 tasks.
+Use only the 8 employee IDs listed above.
+Do not claim audits or analytics are already completed.
 """
 
     response = generate_text(prompt)

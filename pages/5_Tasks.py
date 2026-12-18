@@ -40,6 +40,20 @@ def show_date(value):
     return str(value).replace("T", " ")[:16]
 
 
+def normalize_status(value):
+    value = (value or "").strip().lower()
+
+    if value in ["completed", "done", "finished"]:
+        return "Finished"
+
+    if value in ["in progress", "in_progress"]:
+        return "In Progress"
+
+    return "Pending"
+
+
+# LOAD TASKS
+
 try:
     tasks = get_tasks()
 except Exception as e:
@@ -49,28 +63,29 @@ except Exception as e:
 
 # TASK OVERVIEW
 
-total = len(tasks)
-
 completed = sum(
-    1 for t in tasks
-    if (t.get("status") or "").lower() in ["completed", "done"]
+    1 for task in tasks
+    if normalize_status(task.get("status")) == "Finished"
 )
 
 in_progress = sum(
-    1 for t in tasks
-    if (t.get("status") or "").lower() == "in progress"
+    1 for task in tasks
+    if normalize_status(task.get("status")) == "In Progress"
 )
 
-pending = total - completed - in_progress
+pending = sum(
+    1 for task in tasks
+    if normalize_status(task.get("status")) == "Pending"
+)
 
 st.subheader("Task Overview")
 
 c1, c2, c3, c4 = st.columns(4)
 
-c1.metric("Total Tasks", total)
-c2.metric("Completed", completed)
+c1.metric("Total Tasks", len(tasks))
+c2.metric("Finished", completed)
 c3.metric("In Progress", in_progress)
-c4.metric("Not Finished", pending)
+c4.metric("Pending", pending)
 
 st.divider()
 
@@ -80,7 +95,7 @@ st.divider()
 st.subheader("All Tasks")
 
 search = st.text_input(
-    "🔍 Search tasks",
+    "🔍 Search Tasks",
     placeholder="Search task title or description..."
 )
 
@@ -93,19 +108,14 @@ agent_filter = st.selectbox(
     )
 )
 
-status_values = sorted({
-    str(t.get("status") or "Unknown")
-    for t in tasks
-})
-
 status_filter = st.selectbox(
     "Filter by Status",
-    ["All Statuses"] + status_values
+    ["All Statuses", "Pending", "In Progress", "Finished"]
 )
 
 priority_values = sorted({
-    str(t.get("priority") or "Unknown")
-    for t in tasks
+    str(task.get("priority") or "Unknown")
+    for task in tasks
 })
 
 priority_filter = st.selectbox(
@@ -114,14 +124,16 @@ priority_filter = st.selectbox(
 )
 
 
+# APPLY FILTERS
+
 filtered_tasks = []
 
 for task in tasks:
     title = task.get("title") or ""
     description = task.get("description") or ""
     agent_id = task.get("agent_id") or ""
-    status = task.get("status") or "Unknown"
-    priority = task.get("priority") or "Unknown"
+    status = normalize_status(task.get("status"))
+    priority = str(task.get("priority") or "Unknown")
 
     if search.lower() not in (
         title + " " + description
@@ -143,7 +155,7 @@ for task in tasks:
 st.write(f"Showing {len(filtered_tasks)} tasks")
 
 
-# TASK DETAILS
+# DISPLAY TASKS
 
 if not filtered_tasks:
     st.info("No tasks found.")
@@ -152,38 +164,64 @@ for task in filtered_tasks:
     task_id = task.get("task_id", "")
     agent_id = task.get("agent_id") or "Unknown"
     agent_name = AGENTS.get(agent_id, "Unknown Employee")
-    status = task.get("status") or "Unknown"
+    status = normalize_status(task.get("status"))
 
     with st.container(border=True):
+
         st.subheader(task.get("title") or "Untitled Task")
 
         col1, col2 = st.columns(2)
 
-        col1.write(f"**Task ID:** {task_id}")
-        col1.write(f"**Employee:** {agent_id} - {agent_name}")
-        col2.write(f"**Priority:** {task.get('priority') or '—'}")
-        col2.write(f"**Status:** {status}")
+        with col1:
+            st.write(f"**Task ID:** {task_id}")
+            st.write(f"**Employee:** {agent_id} - {agent_name}")
+
+        with col2:
+            st.write(f"**Priority:** {task.get('priority') or '—'}")
+
+            if status == "Finished":
+                st.success("Finished")
+            elif status == "In Progress":
+                st.info("In Progress")
+            else:
+                st.warning("Pending")
 
         with st.expander("View Task Details"):
+
             st.write("**Description**")
             st.write(task.get("description") or "No description")
 
             st.write("**Task Type:**", task.get("task_type") or "—")
 
-            st.write("**Created:**", show_date(task.get("created_at")))
-            st.write("**Started:**", show_date(task.get("started_at")))
-            st.write("**Completed:**", show_date(task.get("completed_at")))
+            st.write(
+                "**Created:**",
+                show_date(task.get("created_at"))
+            )
+
+            st.write(
+                "**Started:**",
+                show_date(task.get("started_at"))
+            )
+
+            st.write(
+                "**Completed:**",
+                show_date(task.get("completed_at"))
+            )
 
             st.write("**Dependencies:**")
             st.json(task.get("depends_on") or [])
 
             st.write("**Output Summary:**")
-            st.write(task.get("output_summary") or "Not submitted yet.")
+            st.write(
+                task.get("output_summary") or "Not submitted yet."
+            )
 
             if task.get("output_payload"):
                 st.write("**Output Details:**")
                 st.json(task["output_payload"])
 
+
+# REFRESH
 
 st.divider()
 
@@ -192,5 +230,5 @@ if st.button("🔄 Refresh Tasks"):
 
 st.caption(
     "SEOForge AI | Admin Task Monitoring | "
-    "Task execution is handled by AI employees."
+    "View and monitor all employee tasks."
 )

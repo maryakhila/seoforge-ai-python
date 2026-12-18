@@ -206,6 +206,10 @@ elif st.session_state["user"]["role"] == "admin":
             st.Page("pages/11_Projects.py", title="Projects"),
             st.Page("pages/6_Reports.py", title="Reports"),
             st.Page("pages/7_Billing.py", title="Billing"),
+            st.Page(
+    "pages/12_Project_Manager_Chat.py",
+    title="Project Manager Chat"
+),
             st.Page("pages/9_Notifications.py", title="Notifications"),
             st.Page("pages/10_Settings.py", title="Settings"),
             st.Page("pages/8_Database_Test.py", title="Database Test"),

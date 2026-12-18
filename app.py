@@ -78,7 +78,10 @@ def show_admin_dashboard():
     cols[0].metric("AI Employees", "8")
     cols[1].metric("Active Leads", "—")
     cols[2].metric("Active Projects", "—")
-    cols[3].metric("Pending Tasks", "—")
+    cols[3].metric(
+    "Pending Tasks",
+    get_pending_tasks_count()
+)
 
     st.info(
         "Live agency metrics will be connected to the database "
@@ -165,3 +168,24 @@ else:
 
 
 navigation.run()
+
+def get_pending_tasks_count():
+    from services.supabase_service import get_supabase_client
+
+    try:
+        supabase = get_supabase_client()
+
+        if supabase is None:
+            return "—"
+
+        result = (
+            supabase.table("agent_tasks")
+            .select("task_id", count="exact")
+            .in_("status", ["Planned", "Pending", "In Progress"])
+            .execute()
+        )
+
+        return result.count or 0
+
+    except Exception:
+        return "—"

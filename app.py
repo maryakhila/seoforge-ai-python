@@ -39,6 +39,7 @@ def get_table_count(table_name, statuses=None):
             query = query.in_("status", statuses)
 
         result = query.execute()
+
         return result.count if result.count is not None else 0
 
     except Exception:
@@ -70,7 +71,9 @@ def show_login():
         if submitted:
 
             if not email or not password:
-                st.error("Please enter your email and password.")
+                st.error(
+                    "Please enter your email and password."
+                )
 
             else:
                 user, error = login_user(email, password)
@@ -79,14 +82,17 @@ def show_login():
                     st.error(error)
 
                 elif not user:
-                    st.error("Login failed. Please try again.")
+                    st.error(
+                        "Login failed. Please try again."
+                    )
 
                 elif user.get("role") not in [
                     "admin",
                     "project_manager"
                 ]:
                     st.error(
-                        "Access denied. Admin or Project Manager account required."
+                        "Access denied. "
+                        "Admin or Project Manager account required."
                     )
 
                     logout_user()
@@ -224,44 +230,51 @@ def show_project_manager_dashboard():
     try:
         supabase = get_supabase_client()
 
-        result = (
-            supabase.table("agent_tasks")
-            .select("*")
-            .order("created_at", desc=True)
-            .limit(20)
-            .execute()
-        )
-
-        tasks = result.data or []
-
-        if tasks:
-            for task in tasks:
-                with st.expander(
-                    f"{task.get('agent_id', 'Agent')} — "
-                    f"{task.get('title', 'Untitled Task')}"
-                ):
-                    st.write(
-                        "**Status:**",
-                        task.get("status", "Unknown")
-                    )
-
-                    st.write(
-                        "**Priority:**",
-                        task.get("priority", "Not set")
-                    )
-
-                    st.write(
-                        "**Description:**",
-                        task.get("description") or "No description"
-                    )
-
-                    st.write(
-                        "**Output:**",
-                        task.get("output_summary") or "Not completed yet"
-                    )
+        if supabase is None:
+            st.warning("Supabase is not configured.")
 
         else:
-            st.info("No tasks available yet.")
+            result = (
+                supabase.table("agent_tasks")
+                .select("*")
+                .order("created_at", desc=True)
+                .limit(20)
+                .execute()
+            )
+
+            tasks = result.data or []
+
+            if tasks:
+                for task in tasks:
+
+                    with st.expander(
+                        f"{task.get('agent_id', 'Agent')} — "
+                        f"{task.get('title', 'Untitled Task')}"
+                    ):
+
+                        st.write(
+                            "**Status:**",
+                            task.get("status", "Unknown")
+                        )
+
+                        st.write(
+                            "**Priority:**",
+                            task.get("priority", "Not set")
+                        )
+
+                        st.write(
+                            "**Description:**",
+                            task.get("description") or "No description"
+                        )
+
+                        st.write(
+                            "**Output:**",
+                            task.get("output_summary")
+                            or "Not completed yet"
+                        )
+
+            else:
+                st.info("No tasks available yet.")
 
     except Exception as e:
         st.error(f"Could not load tasks: {e}")
@@ -292,7 +305,9 @@ def show_access_denied():
 
     st.title("SEOForge AI")
 
-    st.error("This dashboard is not available for your account.")
+    st.error(
+        "This dashboard is not available for your account."
+    )
 
     if st.button("Logout"):
         do_logout()
@@ -315,54 +330,102 @@ else:
     user = st.session_state.get("user", {})
     role = user.get("role")
 
+    # ADMIN NAVIGATION
+
     if role == "admin":
 
         navigation = st.navigation({
             "Admin Dashboard": [
+
                 st.Page(
                     show_admin_dashboard,
                     title="Overview",
                     default=True
                 ),
-                st.Page("pages/1_Leads.py", title="Leads"),
-                st.Page("pages/2_Clients.py", title="Clients"),
-                st.Page("pages/3_Proposals.py", title="Proposals"),
-                st.Page("pages/4_AI_Employees.py", title="AI Employees"),
-                st.Page("pages/5_Tasks.py", title="Tasks"),
-                st.Page("pages/11_Projects.py", title="Projects"),
-                st.Page("pages/6_Reports.py", title="Reports"),
-                st.Page("pages/7_Billing.py", title="Billing"),
+
+                st.Page(
+                    "pages/1_Leads.py",
+                    title="Leads"
+                ),
+
+                st.Page(
+                    "pages/2_Clients.py",
+                    title="Clients"
+                ),
+
+                st.Page(
+                    "pages/3_Proposals.py",
+                    title="Proposals"
+                ),
+
+                st.Page(
+                    "pages/4_AI_Employees.py",
+                    title="AI Employees"
+                ),
+
+                st.Page(
+                    "pages/5_Tasks.py",
+                    title="Tasks"
+                ),
+
+                st.Page(
+                    "pages/11_Projects.py",
+                    title="Projects"
+                ),
+
+                st.Page(
+                    "pages/6_Reports.py",
+                    title="Reports"
+                ),
+
+                st.Page(
+                    "pages/7_Billing.py",
+                    title="Billing"
+                ),
+
                 st.Page(
                     "pages/12_Project_Manager_Chat.py",
                     title="Chat"
                 ),
-                st.Page("pages/9_Notifications.py", title="Notifications"),
-                st.Page("pages/10_Settings.py", title="Settings"),
-                st.Page("pages/8_Database_Test.py", title="Database Test"),
+
+                st.Page(
+                    "pages/9_Notifications.py",
+                    title="Notifications"
+                ),
+
+                st.Page(
+                    "pages/10_Settings.py",
+                    title="Settings"
+                ),
+
+                st.Page(
+                    "pages/8_Database_Test.py",
+                    title="Database Test"
+                )
             ]
         })
 
-   
-elif role == "project_manager":
+    # PROJECT MANAGER NAVIGATION
 
-    navigation = st.navigation({
-        "Project Manager": [
-            st.Page(
-                show_project_manager_dashboard,
-                title="Overview",
-                default=True
-            ),
-            st.Page(
-                "pages/13_Project_Manager_Dashboard.py",
-                title="My Projects"
-            ),
-            st.Page(
-                "pages/14_Project_Manager_Work_Plans.py",
-                title="Work Plans"
-            )
-        ]
-    })
+    elif role == "project_manager":
 
+        navigation = st.navigation({
+            "Project Manager": [
+
+                st.Page(
+                    "pages/13_Project_Manager_Dashboard.py",
+                    title="Overview / My Projects",
+                    default=True
+                ),
+
+                st.Page(
+                    "pages/14_Project_Manager_Work_Plans.py",
+                    title="Work Plans"
+                )
+            ]
+        })
+
+    # OTHER ROLES
 
     else:
 
@@ -374,5 +437,7 @@ elif role == "project_manager":
             )
         ])
 
+
+# RUN NAVIGATION
 
 navigation.run()

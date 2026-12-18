@@ -342,17 +342,27 @@ else:
             ]
         })
 
-    elif role == "project_manager":
+   
+elif role == "project_manager":
 
-        navigation = st.navigation({
-            "Project Manager": [
-                st.Page(
-                    show_project_manager_dashboard,
-                    title="Overview",
-                    default=True
-                )
-            ]
-        })
+    navigation = st.navigation({
+        "Project Manager": [
+            st.Page(
+                show_project_manager_dashboard,
+                title="Overview",
+                default=True
+            ),
+            st.Page(
+                "pages/13_Project_Manager_Dashboard.py",
+                title="My Projects"
+            ),
+            st.Page(
+                "pages/14_Project_Manager_Work_Plans.py",
+                title="Work Plans"
+            )
+        ]
+    })
+
 
     else:
 

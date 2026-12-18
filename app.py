@@ -208,7 +208,7 @@ elif st.session_state["user"]["role"] == "admin":
             st.Page("pages/7_Billing.py", title="Billing"),
             st.Page(
     "pages/12_Project_Manager_Chat.py",
-    title="Project Manager Chat"
+    title="Chat"
 ),
             st.Page("pages/9_Notifications.py", title="Notifications"),
             st.Page("pages/10_Settings.py", title="Settings"),

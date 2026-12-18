@@ -203,6 +203,7 @@ elif st.session_state["user"]["role"] == "admin":
             st.Page("pages/3_Proposals.py", title="Proposals"),
             st.Page("pages/4_AI_Employees.py", title="AI Employees"),
             st.Page("pages/5_Tasks.py", title="Tasks"),
+            st.Page("pages/11_Projects.py", title="Projects"),
             st.Page("pages/6_Reports.py", title="Reports"),
             st.Page("pages/7_Billing.py", title="Billing"),
             st.Page("pages/9_Notifications.py", title="Notifications"),

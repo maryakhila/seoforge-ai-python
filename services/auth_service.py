@@ -9,6 +9,7 @@ def login_user(email, password):
     if supabase is None:
         return None, "Supabase connection unavailable."
 
+    # Step 1: Authenticate user
     try:
         response = supabase.auth.sign_in_with_password({
             "email": email,
@@ -18,8 +19,13 @@ def login_user(email, password):
         user = response.user
 
         if user is None:
-            return None, "Invalid email or password."
+            return None, "Authentication failed. Check your login details."
 
+    except Exception as e:
+        return None, f"Supabase Authentication Error: {str(e)}"
+
+    # Step 2: Check user role
+    try:
         profile = (
             supabase.table("user_profiles")
             .select("id, full_name, role, agent_id, client_id")
@@ -29,8 +35,7 @@ def login_user(email, password):
         )
 
         if not profile.data:
-            supabase.auth.sign_out()
-            return None, "User profile not found."
+            return None, "Login successful, but user profile was not found."
 
         return {
             "id": str(user.id),
@@ -41,8 +46,8 @@ def login_user(email, password):
             "client_id": profile.data.get("client_id"),
         }, None
 
-    except Exception:
-        return None, "Login failed. Check your credentials."
+    except Exception as e:
+        return None, f"User Profile Error: {str(e)}"
 
 
 def logout_user():

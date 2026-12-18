@@ -4,16 +4,40 @@ import pandas as pd
 
 from services.supabase_service import get_supabase_client
 
-st.set_page_config(page_title="Lead Management", page_icon="🎯", layout="wide")
+st.set_page_config(
+    page_title="Lead Management",
+    page_icon="🎯",
+    layout="wide"
+)
 
 st.title("🎯 Lead Management")
-st.caption("Manage and qualify agency leads.")
+st.caption("Manage, edit and qualify all agency leads.")
 
 supabase = get_supabase_client()
 
 if supabase is None:
     st.error("Supabase connection unavailable.")
     st.stop()
+
+STATUSES = [
+    "New",
+    "Contacted",
+    "Qualified",
+    "Converted",
+    "Rejected"
+]
+
+
+# FETCH LEADS
+
+def fetch_leads():
+    result = (
+        supabase.table("leads")
+        .select("*")
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return result.data or []
 
 
 # ADD NEW LEAD
@@ -32,10 +56,7 @@ with st.form("add_lead_form"):
     with col2:
         niche = st.text_input("Business Category")
         city = st.text_input("City / Location")
-        status = st.selectbox(
-            "Lead Status",
-            ["New", "Contacted", "Qualified", "Converted", "Rejected"]
-        )
+        status = st.selectbox("Lead Status", STATUSES)
 
     submitted = st.form_submit_button(
         "Save Lead",
@@ -68,26 +89,19 @@ with st.form("add_lead_form"):
 st.divider()
 
 
-# DISPLAY LEADS
+# DISPLAY AND MANAGE LEADS
 
 st.subheader("📋 All Leads")
 
 try:
 
-    result = (
-        supabase.table("leads")
-        .select("*")
-        .order("created_at", desc=True)
-        .execute()
-    )
+    leads = fetch_leads()
 
-    leads = result.data or []
+    st.metric("Total Leads", len(leads))
 
     if leads:
 
         df = pd.DataFrame(leads)
-
-        st.metric("Total Leads", len(leads))
 
         display_columns = [
             col for col in [
@@ -109,40 +123,118 @@ try:
 
         st.divider()
 
-        # UPDATE LEAD STATUS
-
-        st.subheader("✏️ Update Lead Status")
-
         lead_options = {
-            f"{lead['company_name']} ({lead['id']})": lead["id"]
+            f"{lead['company_name']} ({lead['id']})": lead
             for lead in leads
         }
 
-        selected_lead = st.selectbox(
-            "Select Lead",
+        selected_label = st.selectbox(
+            "Select a Lead to Manage",
             list(lead_options.keys())
         )
 
-        selected_id = lead_options[selected_lead]
+        selected_lead = lead_options[selected_label]
+        selected_id = selected_lead["id"]
 
-        new_status = st.selectbox(
-            "New Status",
-            ["New", "Contacted", "Qualified", "Converted", "Rejected"],
-            key="new_lead_status"
+        # EDIT LEAD
+
+        st.subheader("✏️ Edit Lead Details")
+
+        with st.form("edit_lead_form"):
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                edit_company = st.text_input(
+                    "Company Name",
+                    value=selected_lead.get("company_name") or ""
+                )
+
+                edit_website = st.text_input(
+                    "Website",
+                    value=selected_lead.get("website") or ""
+                )
+
+                edit_email = st.text_input(
+                    "Email",
+                    value=selected_lead.get("email") or ""
+                )
+
+            with col2:
+                edit_niche = st.text_input(
+                    "Business Category",
+                    value=selected_lead.get("niche") or ""
+                )
+
+                edit_city = st.text_input(
+                    "City / Location",
+                    value=selected_lead.get("city") or ""
+                )
+
+                current_status = selected_lead.get("status") or "New"
+
+                edit_status = st.selectbox(
+                    "Lead Status",
+                    STATUSES,
+                    index=(
+                        STATUSES.index(current_status)
+                        if current_status in STATUSES else 0
+                    )
+                )
+
+            update_button = st.form_submit_button(
+                "Save Changes",
+                type="primary"
+            )
+
+            if update_button:
+
+                if not edit_company.strip():
+                    st.error("Company Name is required.")
+
+                else:
+                    try:
+                        supabase.table("leads").update({
+                            "company_name": edit_company.strip(),
+                            "website": edit_website.strip() or None,
+                            "email": edit_email.strip() or None,
+                            "niche": edit_niche.strip() or None,
+                            "city": edit_city.strip() or None,
+                            "status": edit_status
+                        }).eq("id", selected_id).execute()
+
+                        st.success("Lead updated successfully!")
+                        st.rerun()
+
+                    except Exception as e:
+                        st.error(f"Update failed: {e}")
+
+        st.divider()
+
+        # DELETE LEAD
+
+        st.subheader("🗑️ Delete Lead")
+
+        confirm_delete = st.checkbox(
+            f"I confirm deleting {selected_lead['company_name']}"
         )
 
-        if st.button("Update Status"):
+        if st.button(
+            "Delete Selected Lead",
+            type="secondary",
+            disabled=not confirm_delete
+        ):
 
             try:
-                supabase.table("leads").update({
-                    "status": new_status
-                }).eq("id", selected_id).execute()
+                supabase.table("leads").delete().eq(
+                    "id", selected_id
+                ).execute()
 
-                st.success("Lead status updated!")
+                st.success("Lead deleted successfully!")
                 st.rerun()
 
             except Exception as e:
-                st.error(f"Update failed: {e}")
+                st.error(f"Delete failed: {e}")
 
     else:
         st.info("No leads found. Add your first lead above.")

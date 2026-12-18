@@ -1,42 +1,34 @@
 
-import re
-
 from services.supabase_service import get_supabase_client
 
 
 AGENT_ID = "AGT-01"
 NAME = "Lead Generator Agent"
 ROLE = (
-    "Finds and qualifies potential clients by researching approved sources, "
-    "extracting business details, evaluating SEO opportunities, and filtering "
+    "Finds and qualifies potential clients by researching Google Search "
+    "and Maps using approved sources such as Apify, extracting business "
+    "domains and contact details, evaluating SEO gaps, and filtering "
     "invalid emails and existing clients."
 )
 
 
+def normalize(value):
+    """Normalize text for duplicate checking."""
+    return str(value or "").strip().lower()
+
+
 def normalize_website(website):
-    if not website:
-        return ""
-
-    website = website.strip().lower()
-    website = re.sub(r"^https?://", "", website)
-    website = website.rstrip("/")
-    return website.removeprefix("www.")
+    website = normalize(website)
+    website = website.replace("https://", "").replace("http://", "")
+    return website.rstrip("/").removeprefix("www.")
 
 
-def is_valid_email(email):
-    if not email:
-        return True
-
-    pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-    return bool(re.match(pattern, email.strip()))
-
-
-def save_leads_to_database(discovered_leads):
+def save_leads_to_database(leads):
     """
     Save discovered leads to Supabase.
-    Skip invalid emails, existing clients, and duplicate leads.
+    Skip existing clients and duplicate leads.
 
-    Each lead may contain:
+    Each lead should contain:
     company_name, website, email, niche, city
     """
 
@@ -45,113 +37,96 @@ def save_leads_to_database(discovered_leads):
     if supabase is None:
         return {
             "success": False,
-            "message": "Supabase connection is not configured.",
             "saved": 0,
             "skipped": 0,
+            "message": "Supabase connection is not configured."
         }
 
     try:
-        clients_result = (
-            supabase.table("clients")
-            .select("website,email")
-            .execute()
-        )
-
-        leads_result = (
+        existing_leads = (
             supabase.table("leads")
-            .select("website,email")
+            .select("company_name, website, email")
             .execute()
-        )
+        ).data or []
 
-        existing_client_websites = {
-            normalize_website(row.get("website"))
-            for row in (clients_result.data or [])
-            if row.get("website")
-        }
+        existing_clients = (
+            supabase.table("clients")
+            .select("company_name, website, email")
+            .execute()
+        ).data or []
 
-        existing_client_emails = {
-            row.get("email", "").strip().lower()
-            for row in (clients_result.data or [])
-            if row.get("email")
-        }
+        known_records = existing_leads + existing_clients
 
-        existing_lead_websites = {
-            normalize_website(row.get("website"))
-            for row in (leads_result.data or [])
-            if row.get("website")
-        }
-
-        existing_lead_emails = {
-            row.get("email", "").strip().lower()
-            for row in (leads_result.data or [])
-            if row.get("email")
-        }
-
-        rows_to_insert = []
+        saved = 0
         skipped = 0
 
-        for lead in discovered_leads:
-            company_name = (lead.get("company_name") or "").strip()
-            website = (lead.get("website") or "").strip()
-            email = (lead.get("email") or "").strip().lower()
-
-            normalized_website = normalize_website(website)
+        for lead in leads:
+            company_name = str(lead.get("company_name") or "").strip()
+            website = str(lead.get("website") or "").strip()
+            email = str(lead.get("email") or "").strip()
+            niche = str(lead.get("niche") or "").strip()
+            city = str(lead.get("city") or "").strip()
 
             if not company_name:
                 skipped += 1
                 continue
 
-            if not is_valid_email(email):
-                skipped += 1
-                continue
-
-            if not website and not email:
-                skipped += 1
-                continue
-
-            if (
-                normalized_website in existing_client_websites
-                or email in existing_client_emails
+            if email and (
+                "@" not in email or email.startswith("@")
+                or email.endswith("@")
             ):
                 skipped += 1
                 continue
 
-            if (
-                normalized_website in existing_lead_websites
-                or email in existing_lead_emails
-            ):
+            duplicate = False
+
+            for record in known_records:
+                same_email = (
+                    email and normalize(email) == normalize(record.get("email"))
+                )
+                same_website = (
+                    website
+                    and normalize_website(website)
+                    == normalize_website(record.get("website"))
+                )
+                same_company = (
+                    normalize(company_name)
+                    == normalize(record.get("company_name"))
+                )
+
+                if same_email or same_website or same_company:
+                    duplicate = True
+                    break
+
+            if duplicate:
                 skipped += 1
                 continue
 
-            rows_to_insert.append({
+            new_lead = {
                 "company_name": company_name,
                 "website": website or None,
                 "email": email or None,
-                "niche": lead.get("niche"),
-                "city": lead.get("city"),
-                "status": "New",
-            })
+                "niche": niche or None,
+                "city": city or None,
+                "status": "New"
+            }
 
-            if normalized_website:
-                existing_lead_websites.add(normalized_website)
+            supabase.table("leads").insert(new_lead).execute()
 
-            if email:
-                existing_lead_emails.add(email)
-
-        if rows_to_insert:
-            supabase.table("leads").insert(rows_to_insert).execute()
+            known_records.append(new_lead)
+            saved += 1
 
         return {
             "success": True,
-            "message": "Lead processing completed.",
-            "saved": len(rows_to_insert),
+            "saved": saved,
             "skipped": skipped,
+            "message": "Lead processing completed."
         }
 
     except Exception as error:
         return {
             "success": False,
-            "message": str(error),
             "saved": 0,
             "skipped": 0,
+            "message": str(error)
         }

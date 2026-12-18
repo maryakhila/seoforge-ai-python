@@ -3,6 +3,7 @@ import streamlit as st
 
 from services.auth_service import login_user, logout_user
 from services.gemini_service import is_gemini_configured
+from services.supabase_service import get_supabase_client
 
 
 st.set_page_config(
@@ -11,6 +12,49 @@ st.set_page_config(
     layout="wide"
 )
 
+
+# DATABASE METRICS
+
+def get_table_count(table_name):
+    try:
+        supabase = get_supabase_client()
+
+        if supabase is None:
+            return "—"
+
+        result = (
+            supabase.table(table_name)
+            .select("*", count="exact")
+            .execute()
+        )
+
+        return result.count if result.count is not None else 0
+
+    except Exception:
+        return "—"
+
+
+def get_pending_tasks_count():
+    try:
+        supabase = get_supabase_client()
+
+        if supabase is None:
+            return "—"
+
+        result = (
+            supabase.table("agent_tasks")
+            .select("task_id", count="exact")
+            .in_("status", ["Planned", "Pending", "In Progress"])
+            .execute()
+        )
+
+        return result.count if result.count is not None else 0
+
+    except Exception:
+        return "—"
+
+
+# ADMIN LOGIN
 
 def show_login():
 
@@ -52,6 +96,8 @@ def show_login():
                     st.rerun()
 
 
+# ADMIN DASHBOARD
+
 def show_admin_dashboard():
 
     user = st.session_state["user"]
@@ -73,20 +119,20 @@ def show_admin_dashboard():
 
     st.subheader("Agency Overview")
 
-    cols = st.columns(4)
+    cols = st.columns(5)
 
     cols[0].metric("AI Employees", "8")
-    cols[1].metric("Active Leads", "—")
-    cols[2].metric("Active Projects", "—")
-    cols[3].metric(
-    "Pending Tasks",
-    get_pending_tasks_count()
-)
+    cols[1].metric("Leads", get_table_count("leads"))
+    cols[2].metric("Clients", get_table_count("clients"))
+    cols[3].metric("Projects", get_table_count("projects"))
+    cols[4].metric("Open Tasks", get_pending_tasks_count())
 
-    st.info(
-        "Live agency metrics will be connected to the database "
-        "in the next development step."
+    st.caption(
+        "Database metrics are retrieved from Supabase. "
+        "AI Employees shows the configured agent count."
     )
+
+    st.divider()
 
     st.subheader("System Status")
 
@@ -96,7 +142,12 @@ def show_admin_dashboard():
         else "Not configured"
     )
 
-    st.write("Supabase: Connected through configured credentials.")
+    supabase = get_supabase_client()
+
+    st.write(
+        "Supabase:",
+        "Configured" if supabase else "Not configured"
+    )
 
     st.subheader("Admin Responsibilities")
 
@@ -111,6 +162,8 @@ def show_admin_dashboard():
     """)
 
 
+# ACCESS DENIED
+
 def show_access_denied():
 
     st.title("SEOForge AI")
@@ -124,7 +177,7 @@ def show_access_denied():
         st.rerun()
 
 
-# Navigation and access control
+# NAVIGATION AND ACCESS CONTROL
 
 if not st.session_state.get("logged_in"):
 
@@ -168,24 +221,3 @@ else:
 
 
 navigation.run()
-
-def get_pending_tasks_count():
-    from services.supabase_service import get_supabase_client
-
-    try:
-        supabase = get_supabase_client()
-
-        if supabase is None:
-            return "—"
-
-        result = (
-            supabase.table("agent_tasks")
-            .select("task_id", count="exact")
-            .in_("status", ["Planned", "Pending", "In Progress"])
-            .execute()
-        )
-
-        return result.count or 0
-
-    except Exception:
-        return "—"

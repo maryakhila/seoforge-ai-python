@@ -142,6 +142,53 @@ def get_agt01_chat_unread_count(role):
 
 
 # ==================================================
+# COMMON MESSAGES UNREAD COUNT
+# ==================================================
+
+def get_common_unread_count(user_id):
+
+    try:
+        supabase = get_supabase_client()
+
+        if supabase is None:
+            return 0
+
+        participant_response = (
+            supabase.table("conversation_participants")
+            .select("conversation_id, last_read_at")
+            .eq("user_id", str(user_id))
+            .execute()
+        )
+
+        participants = participant_response.data or []
+
+        unread_count = 0
+
+        for participant in participants:
+
+            conversation_id = participant.get("conversation_id")
+            last_read_at = participant.get("last_read_at")
+
+            query = (
+                supabase.table("messages")
+                .select("id", count="exact", head=True)
+                .eq("conversation_id", conversation_id)
+                .neq("sender_id", str(user_id))
+            )
+
+            if last_read_at:
+                query = query.gt("created_at", last_read_at)
+
+            result = query.execute()
+            unread_count += result.count or 0
+
+        return unread_count
+
+    except Exception:
+        return 0
+
+
+# ==================================================
 # NAVIGATION LABEL
 # ==================================================
 
@@ -265,10 +312,14 @@ if not isinstance(user, dict):
 
 role = str(user.get("role") or "").lower().strip()
 user_email = user.get("email", "")
-
+current_user_id = str(user.get("id") or "")
 
 if not role:
     st.error("User role not found. Contact Admin.")
+    st.stop()
+
+if not current_user_id:
+    st.error("User ID not found. Please login again.")
     st.stop()
 
 
@@ -298,6 +349,19 @@ if is_gemini_configured():
     st.sidebar.caption("🟢 Gemini AI Connected")
 else:
     st.sidebar.caption("🟠 Gemini AI Not Configured")
+
+
+# ==================================================
+# COMMON MESSAGES PAGE HELPER
+# ==================================================
+
+def common_messages_page():
+
+    return create_page(
+        "pages/20_Common_Messages.py",
+        "Messages",
+        "💬"
+    )
 
 
 # ==================================================
@@ -599,6 +663,7 @@ if role == "admin":
     )
 
     chat_count = get_chat_unread_count("admin")
+    common_unread = get_common_unread_count(current_user_id)
 
     pages = [
 
@@ -663,7 +728,8 @@ if role == "admin":
             "💳"
         ),
 
-        # ADMIN GETS ONLY THE EXISTING ADMIN ↔ PM CHAT
+        common_messages_page(),
+
         create_page(
             "pages/12_Project_Manager_Chat.py",
             nav_title("Project Manager Chat", chat_count),
@@ -682,6 +748,13 @@ if role == "admin":
             "⚙️"
         )
     ]
+
+    # Rename common messages page with unread count
+    pages[-5] = create_page(
+        "pages/20_Common_Messages.py",
+        nav_title("Messages", common_unread),
+        "💬"
+    )
 
 
 # ==================================================
@@ -715,11 +788,9 @@ elif role == "project_manager":
         equals={"status": "Pending"}
     )
 
-    # OLD ADMIN CHAT UNREAD COUNT
     admin_chat_count = get_chat_unread_count("project_manager")
-
-    # NEW AGT-01 CHAT UNREAD COUNT
     agt01_chat_count = get_agt01_chat_unread_count("project_manager")
+    common_unread = get_common_unread_count(current_user_id)
 
     pages = [
 
@@ -784,14 +855,18 @@ elif role == "project_manager":
             "📦"
         ),
 
-        # EXISTING ADMIN ↔ PROJECT MANAGER CHAT
+        create_page(
+            "pages/20_Common_Messages.py",
+            nav_title("Messages", common_unread),
+            "💬"
+        ),
+
         create_page(
             "pages/12_Project_Manager_Chat.py",
             nav_title("Admin Chat", admin_chat_count),
             "💬"
         ),
 
-        # NEW AGT-01 ↔ PROJECT MANAGER CHAT
         create_page(
             "pages/19_AGT_01_Project_Manager_Chat.py",
             nav_title("AGT-01 Chat", agt01_chat_count),
@@ -806,12 +881,21 @@ elif role == "project_manager":
 
 elif role == "client":
 
+    common_unread = get_common_unread_count(current_user_id)
+
     pages = [
+
         st.Page(
             client_dashboard,
             title="Client Dashboard",
             icon="👤",
             default=True
+        ),
+
+        create_page(
+            "pages/20_Common_Messages.py",
+            nav_title("Messages", common_unread),
+            "💬"
         )
     ]
 
@@ -826,20 +910,26 @@ elif role == "employee":
         user.get("agent_id") or ""
     ).upper().strip()
 
+    common_unread = get_common_unread_count(current_user_id)
+
     if agent_id == "AGT-01":
 
         agt01_chat_count = get_agt01_chat_unread_count("employee")
 
         pages = [
 
-            # AGT-01 LEAD GENERATOR
             create_page(
                 "pages/18_AGT_01_Lead_Generator.py",
                 "Lead Generator",
                 "🎯"
             ),
 
-            # ONLY THE NEW AGT-01 ↔ PM CHAT
+            create_page(
+                "pages/20_Common_Messages.py",
+                nav_title("Messages", common_unread),
+                "💬"
+            ),
+
             create_page(
                 "pages/19_AGT_01_Project_Manager_Chat.py",
                 nav_title("Project Manager Chat", agt01_chat_count),
@@ -850,11 +940,18 @@ elif role == "employee":
     else:
 
         pages = [
+
             st.Page(
                 employee_dashboard,
                 title="AI Employee Dashboard",
                 icon="🤖",
                 default=True
+            ),
+
+            create_page(
+                "pages/20_Common_Messages.py",
+                nav_title("Messages", common_unread),
+                "💬"
             )
         ]
 

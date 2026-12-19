@@ -37,7 +37,6 @@ if "user" not in st.session_state:
 # ==================================================
 
 def get_table_count(table_name, statuses=None):
-
     try:
         supabase = get_supabase_client()
 
@@ -64,7 +63,6 @@ def get_badge_count(
     not_equals=None,
     in_filters=None
 ):
-
     try:
         supabase = get_supabase_client()
 
@@ -349,19 +347,6 @@ if is_gemini_configured():
     st.sidebar.caption("🟢 Gemini AI Connected")
 else:
     st.sidebar.caption("🟠 Gemini AI Not Configured")
-
-
-# ==================================================
-# COMMON MESSAGES PAGE HELPER
-# ==================================================
-
-def common_messages_page():
-
-    return create_page(
-        "pages/20_Common_Messages.py",
-        "Messages",
-        "💬"
-    )
 
 
 # ==================================================
@@ -674,11 +659,7 @@ if role == "admin":
             default=True
         ),
 
-        create_page(
-            "pages/1_Leads.py",
-            "Leads",
-            "👥"
-        ),
+        create_page("pages/1_Leads.py", "Leads", "👥"),
 
         st.Page(
             shared_generated_leads_page,
@@ -686,11 +667,7 @@ if role == "admin":
             icon="📋"
         ),
 
-        create_page(
-            "pages/2_Clients.py",
-            "Clients",
-            "🏢"
-        ),
+        create_page("pages/2_Clients.py", "Clients", "🏢"),
 
         create_page(
             "pages/3_Proposals.py",
@@ -698,11 +675,7 @@ if role == "admin":
             "📝"
         ),
 
-        create_page(
-            "pages/4_AI_Employees.py",
-            "AI Employees",
-            "🤖"
-        ),
+        create_page("pages/4_AI_Employees.py", "AI Employees", "🤖"),
 
         create_page(
             "pages/5_Tasks.py",
@@ -710,25 +683,17 @@ if role == "admin":
             "📋"
         ),
 
-        create_page(
-            "pages/11_Projects.py",
-            "Projects",
-            "📁"
-        ),
+        create_page("pages/11_Projects.py", "Projects", "📁"),
+
+        create_page("pages/6_Reports.py", "Reports", "📈"),
+
+        create_page("pages/7_Billing.py", "Billing", "💳"),
 
         create_page(
-            "pages/6_Reports.py",
-            "Reports",
-            "📈"
+            "pages/20_Common_Messages.py",
+            nav_title("Messages", common_unread),
+            "💬"
         ),
-
-        create_page(
-            "pages/7_Billing.py",
-            "Billing",
-            "💳"
-        ),
-
-        common_messages_page(),
 
         create_page(
             "pages/12_Project_Manager_Chat.py",
@@ -742,19 +707,8 @@ if role == "admin":
             "🔔"
         ),
 
-        create_page(
-            "pages/10_Settings.py",
-            "Settings",
-            "⚙️"
-        )
+        create_page("pages/10_Settings.py", "Settings", "⚙️")
     ]
-
-    # Rename common messages page with unread count
-    pages[-5] = create_page(
-        "pages/20_Common_Messages.py",
-        nav_title("Messages", common_unread),
-        "💬"
-    )
 
 
 # ==================================================
@@ -815,10 +769,7 @@ elif role == "project_manager":
 
         create_page(
             "pages/3_Proposals.py",
-            nav_title(
-                "AI Proposal Generation",
-                reviewed_proposals
-            ),
+            nav_title("AI Proposal Generation", reviewed_proposals),
             "📝"
         ),
 
@@ -830,28 +781,19 @@ elif role == "project_manager":
 
         create_page(
             "pages/14_Project_Manager_Work_Plans.py",
-            nav_title(
-                "Work Plans & Task Assignment",
-                planned_tasks
-            ),
+            nav_title("Work Plans & Task Assignment", planned_tasks),
             "📋"
         ),
 
         create_page(
             "pages/16_Project_Manager_Employee_Monitoring.py",
-            nav_title(
-                "AI Employee Monitoring",
-                in_progress_count
-            ),
+            nav_title("AI Employee Monitoring", in_progress_count),
             "🤖"
         ),
 
         create_page(
             "pages/17_Project_Manager_Deliverables.py",
-            nav_title(
-                "Deliverables",
-                pending_deliverables
-            ),
+            nav_title("Deliverables", pending_deliverables),
             "📦"
         ),
 

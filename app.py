@@ -1,4 +1,4 @@
-
+from pathlib import Path
 import streamlit as st
 
 from services.auth_service import login_user, logout_user
@@ -452,7 +452,18 @@ elif role == "project_manager":
         key="pm_navigation"
     )
 
-    st.switch_page(manager_pages[selected_page])
+   page_path = manager_pages[selected_page]
+
+if page_path:
+
+    if Path(page_path).is_file():
+        st.switch_page(page_path)
+
+    else:
+        st.error(f"Page file not found: {page_path}")
+        st.warning(
+            "Please check the filename inside your GitHub pages folder."
+        )
 
 
 # ==================================================

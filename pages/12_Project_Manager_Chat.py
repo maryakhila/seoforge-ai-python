@@ -1,156 +1,89 @@
 
 import streamlit as st
 from services.supabase_service import get_supabase_client
-from services.gemini_service import generate_text
-
 
 st.set_page_config(
-    page_title="Project Manager Chat | SEOForge AI",
+    page_title="Admin - Project Manager Chat",
     page_icon="💬",
     layout="wide"
 )
 
-st.title("💬 Project Manager Chat")
-st.caption("Chat directly with AGT-02 — AI Project Manager")
+st.title("💬 Admin ↔ Project Manager Chat")
+st.caption("Direct communication between Admin and Project Manager")
 
 supabase = get_supabase_client()
 
 if supabase is None:
-    st.error("Supabase connection failed. Please check your settings.")
+    st.error("Supabase connection failed.")
     st.stop()
 
+# Identify logged-in role
+role = st.session_state.get("role")
 
-def get_chat_history():
-    try:
-        result = (
-            supabase.table("manager_chat_messages")
-            .select("*")
-            .order("created_at", desc=False)
-            .execute()
-        )
-        return result.data or []
-    except Exception as e:
-        st.error(f"Could not load chat history: {e}")
-        return []
+if role not in ["admin", "project_manager"]:
+    st.error("You are not authorized to access this chat.")
+    st.stop()
 
+sender = role
 
-def save_message(sender, message):
-    result = (
+# Send message
+st.subheader("Send a message")
+
+with st.form("send_chat_message", clear_on_submit=True):
+    message = st.text_area(
+        "Your message",
+        placeholder="Type your message here..."
+    )
+    send = st.form_submit_button("Send Message")
+
+    if send:
+        if message.strip():
+            try:
+                supabase.table("manager_chat_messages").insert({
+                    "sender": sender,
+                    "message": message.strip()
+                }).execute()
+
+                st.success("Message sent!")
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"Could not send message: {e}")
+        else:
+            st.warning("Please enter a message.")
+
+st.divider()
+
+# Display conversation
+st.subheader("Conversation")
+
+if st.button("🔄 Refresh Messages"):
+    st.rerun()
+
+try:
+    response = (
         supabase.table("manager_chat_messages")
-        .insert({
-            "sender": sender,
-            "message": message
-        })
+        .select("*")
+        .order("created_at", desc=False)
         .execute()
     )
-    return result.data
 
+    messages = response.data or []
 
-def create_manager_reply(history, admin_message):
-    conversation = ""
+    if not messages:
+        st.info("No messages yet. Start the conversation!")
 
-    for item in history[-15:]:
-        role = (
-            "Admin"
-            if item["sender"] == "admin"
-            else "Project Manager"
-        )
-        conversation += f"{role}: {item['message']}\n"
+    for item in messages:
+        is_mine = item.get("sender") == sender
 
-    prompt = f"""
-You are AGT-02, the AI Project Manager of SEOForge AI.
-
-Your responsibilities:
-1. Prepare SEO project workplans.
-2. Draft client proposals.
-3. Plan and coordinate tasks for AGT-01.
-4. Coordinate AGT-03 to AGT-08.
-5. Monitor project progress using available information.
-6. Report project status to the Admin.
-7. Recommend next actions.
-
-Agent team:
-AGT-01: Lead Generator Agent
-AGT-02: Project Manager Agent (You)
-AGT-03: Agency Web Developer Agent
-AGT-04: SEO Specialist / Coordinator Agent
-AGT-05: Technical SEO Agent
-AGT-06: SEO Content Strategist & Writer Agent
-AGT-07: Link Building & Digital PR Agent
-AGT-08: AI Search (AEO/GEO) & Local SEO Agent
-
-Important rules:
-- Speak professionally and clearly.
-- You are an AI Project Manager, not a human.
-- Do not claim that a task was executed, a proposal was sent,
-  or an external integration was used unless it actually happened.
-- You can prepare plans and recommendations.
-- If an action is not connected or implemented, explain that honestly.
-- Keep responses practical and concise.
-
-Previous conversation:
-{conversation}
-
-Admin's latest message:
-{admin_message}
-
-Reply as AGT-02 Project Manager:
-"""
-
-    response = generate_text(prompt)
-
-    if isinstance(response, str):
-        return response.strip()
-
-    return str(response).strip()
-
-
-# DISPLAY CHAT HISTORY
-
-history = get_chat_history()
-
-for item in history:
-    role = (
-        "user"
-        if item["sender"] == "admin"
-        else "assistant"
-    )
-
-    with st.chat_message(role):
-        if role == "assistant":
-            st.caption("AGT-02 · Project Manager")
-        else:
-            st.caption("Admin")
-
-        st.write(item["message"])
-
-
-# CHAT INPUT
-
-admin_message = st.chat_input(
-    "Message AGT-02 Project Manager..."
-)
-
-if admin_message:
-    try:
-        # Save Admin message
-        save_message("admin", admin_message)
-
-        with st.spinner("AGT-02 is thinking..."):
-            updated_history = get_chat_history()
-
-            reply = create_manager_reply(
-                updated_history,
-                admin_message
+        with st.chat_message(
+            "user" if is_mine else "assistant"
+        ):
+            st.caption(
+                f"{item.get('sender', '').replace('_', ' ').title()} "
+                f"• {item.get('created_at', '')}"
             )
+            st.write(item.get("message", ""))
 
-            if not reply:
-                raise ValueError("Project Manager returned an empty response.")
-
-            # Save Project Manager reply
-            save_message("project_manager", reply)
-
-        st.rerun()
-
-    except Exception as e:
-        st.error(f"Message failed: {e}")
+except Exception as e:
+    st.error(f"Could not load messages: {e}")

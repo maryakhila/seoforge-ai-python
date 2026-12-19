@@ -39,7 +39,8 @@ menu = st.sidebar.radio(
     "Project Manager Menu",
     [
         "Overview",
-        "My Projects"
+        "My Projects",
+        "AGT-01 Chat"
     ]
 )
 
@@ -52,21 +53,15 @@ if menu == "Overview":
 
     cols = st.columns(4)
 
-    cols[0].metric(
-        "Total Projects",
-        get_count("projects")
-    )
-
+    cols[0].metric("Total Projects", get_count("projects"))
     cols[1].metric(
         "Pending Tasks",
         get_count("agent_tasks", ["Planned", "Pending"])
     )
-
     cols[2].metric(
         "In Progress",
         get_count("agent_tasks", ["In Progress"])
     )
-
     cols[3].metric(
         "Completed Tasks",
         get_count("agent_tasks", ["Completed", "Done"])
@@ -112,12 +107,7 @@ elif menu == "My Projects":
 
     st.subheader("📁 My Projects")
 
-    tab1, tab2 = st.tabs([
-        "Create Project",
-        "All Projects"
-    ])
-
-    # CREATE PROJECT
+    tab1, tab2 = st.tabs(["Create Project", "All Projects"])
 
     with tab1:
 
@@ -130,7 +120,6 @@ elif menu == "My Projects":
                 .order("company_name")
                 .execute()
             )
-
             clients = clients_result.data or []
 
         except Exception as e:
@@ -155,9 +144,7 @@ elif menu == "My Projects":
                 )
 
                 project_name = st.text_input("Project Name")
-
                 website = st.text_input("Website")
-
                 description = st.text_area("Project Description")
 
                 col1, col2 = st.columns(2)
@@ -202,8 +189,6 @@ elif menu == "My Projects":
                         except Exception as e:
                             st.error(f"Project creation failed: {e}")
 
-    # VIEW PROJECTS
-
     with tab2:
 
         try:
@@ -213,7 +198,6 @@ elif menu == "My Projects":
                 .order("created_at", desc=True)
                 .execute()
             )
-
             projects = result.data or []
 
         except Exception as e:
@@ -258,18 +242,20 @@ elif menu == "My Projects":
                         project.get("status") or "Unknown"
                     )
 
+                    statuses = [
+                        "Active", "On Hold", "Completed", "Cancelled"
+                    ]
+
+                    current_status = project.get("status")
+                    status_index = (
+                        statuses.index(current_status)
+                        if current_status in statuses else 0
+                    )
+
                     new_status = st.selectbox(
                         "Update Status",
-                        ["Active", "On Hold", "Completed", "Cancelled"],
-                        index=(
-                            ["Active", "On Hold", "Completed", "Cancelled"].index(
-                                project.get("status")
-                            )
-                            if project.get("status") in [
-                                "Active", "On Hold", "Completed", "Cancelled"
-                            ]
-                            else 0
-                        ),
+                        statuses,
+                        index=status_index,
                         key=f"status_{project['id']}"
                     )
 
@@ -288,3 +274,20 @@ elif menu == "My Projects":
 
                         except Exception as e:
                             st.error(f"Update failed: {e}")
+
+
+# AGT-01 CHAT
+
+elif menu == "AGT-01 Chat":
+
+    st.subheader("💬 AGT-01 Lead Generator Chat")
+    st.caption("Private conversation with AGT-01")
+
+    # Reuse the dedicated chat page
+    st.info("Open the AGT-01 Chat page from the navigation menu.")
+
+    st.page_link(
+        "pages/19_AGT_01_Project_Manager_Chat.py",
+        label="💬 Open AGT-01 Chat",
+        icon="💬"
+    )

@@ -792,10 +792,10 @@ elif role == "employee":
 
         pages = [
             create_page(
-                "pages/18_AGT_01_Lead_Generator.py",
-                "Lead Generator Dashboard",
-                "🎯"
-            )
+    "pages/12_Project_Manager_Chat.py",
+    "Chat",
+    "💬"
+)
         ]
 
     else:

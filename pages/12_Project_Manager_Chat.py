@@ -18,7 +18,9 @@ if supabase is None:
     st.stop()
 
 # Identify logged-in role
-role = st.session_state.get("role")
+user = st.session_state.get("user", {})
+
+role = user.get("role")
 
 if role not in ["admin", "project_manager"]:
     st.error("You are not authorized to access this chat.")

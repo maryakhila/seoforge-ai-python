@@ -392,18 +392,21 @@ def project_manager_overview():
 
 
 # ==================================================
-# CLIENT PLACEHOLDER
+# CLIENT DASHBOARD
 # ==================================================
 
-
 def client_dashboard():
+
     st.title("👤 Client Dashboard")
 
-    current_user = st.session_state.get("user", {})
+    current_user = st.session_state.get("user") or {}
     client_id = current_user.get("client_id")
 
     if not client_id:
-        st.error("Your account is not linked to a client. Please contact the administrator.")
+        st.error(
+            "Your account is not linked to a client. "
+            "Please contact the administrator."
+        )
         return
 
     supabase = get_supabase_client()
@@ -412,8 +415,12 @@ def client_dashboard():
         st.error("Database connection unavailable.")
         return
 
-    # Load only this client's records
+    # ----------------------------------------------
+    # LOAD CLIENT DATA
+    # ----------------------------------------------
+
     def load_client_data(table_name):
+
         try:
             response = (
                 supabase.table(table_name)
@@ -421,97 +428,325 @@ def client_dashboard():
                 .eq("client_id", str(client_id))
                 .execute()
             )
+
             return response.data or []
+
         except Exception as e:
-            st.warning(f"Could not load {table_name}: {e}")
+            st.error(f"Could not load {table_name}: {e}")
             return []
 
     projects = load_client_data("projects")
-    proposals = load_client_data("proposals")
     deliverables = load_client_data("deliverables")
     invoices = load_client_data("billing_records")
 
-    st.subheader(
-        f"Welcome, {current_user.get('full_name') or 'Client'}!"
+    # ----------------------------------------------
+    # LOAD CLIENT TASKS
+    # ----------------------------------------------
+
+    try:
+
+        task_response = (
+            supabase.table("agent_tasks")
+            .select("*")
+            .eq("client_id", str(client_id))
+            .execute()
+        )
+
+        tasks = task_response.data or []
+
+    except Exception as e:
+
+        tasks = []
+        st.warning(f"Could not load project tasks: {e}")
+
+    # ----------------------------------------------
+    # CALCULATE OVERALL PROGRESS
+    # ----------------------------------------------
+
+    completed_statuses = [
+        "completed",
+        "done",
+        "approved"
+    ]
+
+    completed_tasks = sum(
+        1 for task in tasks
+        if str(task.get("status", "")).lower()
+        in completed_statuses
     )
 
-    # Dashboard summary
-    col1, col2, col3, col4 = st.columns(4)
+    total_tasks = len(tasks)
 
-    with col1:
-        st.metric("Projects", len(projects))
+    if total_tasks > 0:
 
-    with col2:
-        st.metric("Proposals", len(proposals))
+        overall_progress = int(
+            completed_tasks / total_tasks * 100
+        )
 
-    with col3:
-        st.metric("Deliverables", len(deliverables))
+    else:
 
-    with col4:
-        st.metric("Invoices", len(invoices))
+        overall_progress = 0
+
+    # ----------------------------------------------
+    # WELCOME
+    # ----------------------------------------------
+
+    st.markdown(
+        f"### Welcome, {current_user.get('full_name') or 'Client'}!"
+    )
+
+    st.caption(
+        "Monitor your company's SEO projects, "
+        "deliverables and billing."
+    )
 
     st.divider()
 
-    # Projects
+    # ----------------------------------------------
+    # NEXT PROJECT DEADLINE
+    # ----------------------------------------------
+
+    deadlines = [
+        str(project.get("deadline"))
+        for project in projects
+        if project.get("deadline")
+    ]
+
+    upcoming_deadline = (
+        min(deadlines) if deadlines else "Not scheduled"
+    )
+
+    # ----------------------------------------------
+    # DASHBOARD SUMMARY
+    # ----------------------------------------------
+
+    st.subheader("📊 Dashboard Overview")
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric(
+        "📁 Total Projects",
+        len(projects)
+    )
+
+    col2.metric(
+        "📦 Total Deliverables",
+        len(deliverables)
+    )
+
+    col3.metric(
+        "🧾 Total Invoices",
+        len(invoices)
+    )
+
+    col4.metric(
+        "📅 Next Deadline",
+        upcoming_deadline
+    )
+
+    st.divider()
+
+    # ----------------------------------------------
+    # OVERALL WORK PROGRESS
+    # ----------------------------------------------
+
+    st.subheader("📈 Overall Working Progress")
+
+    progress_col1, progress_col2 = st.columns(2)
+
+    with progress_col1:
+
+        st.metric(
+            "Work Completed",
+            f"{overall_progress}%"
+        )
+
+        st.progress(overall_progress / 100)
+
+    with progress_col2:
+
+        st.metric(
+            "Completed Tasks",
+            f"{completed_tasks} / {total_tasks}"
+        )
+
+        st.caption(
+            "Progress is calculated from completed "
+            "tasks assigned to your company."
+        )
+
+    st.divider()
+
+    # ----------------------------------------------
+    # MY PROJECTS
+    # ----------------------------------------------
+
     st.subheader("📁 My Projects")
 
     if projects:
-        st.dataframe(
-            pd.DataFrame(projects),
-            use_container_width=True,
-            hide_index=True
-        )
+
+        for project in projects:
+
+            project_name = (
+                project.get("project_name")
+                or "Untitled Project"
+            )
+
+            project_status = (
+                project.get("status")
+                or "Not Started"
+            )
+
+            deadline = (
+                project.get("deadline")
+                or "Not specified"
+            )
+
+            with st.container(border=True):
+
+                st.markdown(f"### {project_name}")
+
+                info1, info2 = st.columns(2)
+
+                with info1:
+
+                    st.caption("WORKING STATUS")
+                    st.write(f"**{project_status}**")
+
+                with info2:
+
+                    st.caption("PROJECT DEADLINE")
+                    st.write(f"**{deadline}**")
+
+                st.caption(
+                    "Overall company task progress"
+                )
+
+                st.progress(overall_progress / 100)
+
+                st.write(
+                    f"**{overall_progress}% completed**"
+                )
+
     else:
+
         st.info("No projects assigned yet.")
 
     st.divider()
 
-    # Proposals
-    st.subheader("📄 My Proposals")
+    # ----------------------------------------------
+    # MY DELIVERABLES
+    # ----------------------------------------------
 
-    if proposals:
-        st.dataframe(
-            pd.DataFrame(proposals),
-            use_container_width=True,
-            hide_index=True
-        )
-    else:
-        st.info("No proposals available.")
-
-    st.divider()
-
-    # Deliverables
     st.subheader("📦 My Deliverables")
 
     if deliverables:
-        st.dataframe(
-            pd.DataFrame(deliverables),
-            use_container_width=True,
-            hide_index=True
-        )
+
+        for item in deliverables:
+
+            with st.container(border=True):
+
+                st.markdown(
+                    f"**{item.get('title', 'Deliverable')}**"
+                )
+
+                st.caption(
+                    f"Type: {item.get('type', 'N/A')}"
+                )
+
+                st.write(
+                    f"Status: {item.get('status', 'Pending')}"
+                )
+
+                if item.get("output_summary"):
+
+                    st.write(item["output_summary"])
+
+                if item.get("live_url"):
+
+                    st.markdown(
+                        f"[🔗 View Deliverable]({item['live_url']})"
+                    )
+
     else:
+
         st.info("No deliverables available yet.")
 
     st.divider()
 
-    # Billing
+    # ----------------------------------------------
+    # MY BILLING
+    # ----------------------------------------------
+
     st.subheader("💳 My Billing")
 
     if invoices:
+
+        total_paid = sum(
+            float(item.get("amount") or 0)
+            for item in invoices
+            if str(item.get("status", "")).lower() == "paid"
+        )
+
+        pending_amount = sum(
+            float(item.get("amount") or 0)
+            for item in invoices
+            if str(item.get("status", "")).lower()
+            in ["pending", "overdue"]
+        )
+
+        bill_col1, bill_col2 = st.columns(2)
+
+        bill_col1.metric(
+            "Paid Amount",
+            f"€{total_paid:.2f}"
+        )
+
+        bill_col2.metric(
+            "Pending Amount",
+            f"€{pending_amount:.2f}"
+        )
+
+        invoice_rows = []
+
+        for item in invoices:
+
+            invoice_rows.append({
+
+                "Invoice Number": item.get("invoice_number"),
+
+                "Description": item.get("description"),
+
+                "Amount": (
+                    f"{item.get('currency') or 'EUR'} "
+                    f"{item.get('amount') or 0}"
+                ),
+
+                "Status": item.get("status"),
+
+                "Due Date": item.get("due_date")
+            })
+
         st.dataframe(
-            pd.DataFrame(invoices),
+            pd.DataFrame(invoice_rows),
             use_container_width=True,
             hide_index=True
         )
+
     else:
+
         st.info("No billing records available.")
 
     st.divider()
 
-    st.caption(
-        "For questions or updates, use the Common Messages section."
-    )
+    # ----------------------------------------------
+    # COMMON MESSAGES
+    # ----------------------------------------------
 
+    st.info(
+        "💬 For questions or updates, "
+        "please use the Common Messages section."
+    )
 
 
 # ==================================================
@@ -548,6 +783,7 @@ def shared_generated_leads_page():
         return
 
     try:
+
         response = (
             supabase.table("leads")
             .select("*")
@@ -558,6 +794,7 @@ def shared_generated_leads_page():
         leads = response.data or []
 
     except Exception as e:
+
         st.error(f"Could not load generated leads: {e}")
         return
 
@@ -599,6 +836,7 @@ def shared_generated_leads_page():
     filtered_leads = leads
 
     if selected_status != "All":
+
         filtered_leads = [
             lead for lead in filtered_leads
             if str(lead.get("status") or "Unknown")
@@ -675,6 +913,7 @@ def shared_generated_leads_page():
         )
 
     else:
+
         st.info("No leads match your search or filter.")
 
     st.caption(
@@ -884,7 +1123,7 @@ elif role == "client":
 
 
 # ==================================================
-# AGENT EMPLOYEE NAVIGATION
+# AI EMPLOYEE NAVIGATION
 # ==================================================
 
 elif role == "employee":

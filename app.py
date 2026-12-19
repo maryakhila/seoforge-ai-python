@@ -1,13 +1,14 @@
 
 import streamlit as st
+
 from services.auth_service import login_user, logout_user
 from services.gemini_service import is_gemini_configured
 from services.supabase_service import get_supabase_client
 
 
-# --------------------------------------------------
+# ==================================================
 # PAGE CONFIG
-# --------------------------------------------------
+# ==================================================
 
 st.set_page_config(
     page_title="SEOForge AI",
@@ -16,9 +17,9 @@ st.set_page_config(
 )
 
 
-# --------------------------------------------------
+# ==================================================
 # SESSION STATE
-# --------------------------------------------------
+# ==================================================
 
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
@@ -27,11 +28,12 @@ if "user" not in st.session_state:
     st.session_state.user = None
 
 
-# --------------------------------------------------
-# DATABASE HELPERS
-# --------------------------------------------------
+# ==================================================
+# DATABASE COUNT HELPERS
+# ==================================================
 
 def get_table_count(table_name, statuses=None):
+
     try:
         supabase = get_supabase_client()
 
@@ -39,13 +41,16 @@ def get_table_count(table_name, statuses=None):
             return 0
 
         query = supabase.table(table_name).select(
-            "*", count="exact", head=True
+            "*",
+            count="exact",
+            head=True
         )
 
         if statuses:
             query = query.in_("status", statuses)
 
         result = query.execute()
+
         return result.count or 0
 
     except Exception:
@@ -58,6 +63,7 @@ def get_badge_count(
     not_equals=None,
     in_filters=None
 ):
+
     try:
         supabase = get_supabase_client()
 
@@ -65,7 +71,9 @@ def get_badge_count(
             return 0
 
         query = supabase.table(table_name).select(
-            "*", count="exact", head=True
+            "*",
+            count="exact",
+            head=True
         )
 
         if equals:
@@ -81,15 +89,16 @@ def get_badge_count(
                 query = query.in_(column, values)
 
         result = query.execute()
+
         return result.count or 0
 
     except Exception:
         return 0
 
 
-# --------------------------------------------------
+# ==================================================
 # CHAT UNREAD COUNT
-# --------------------------------------------------
+# ==================================================
 
 def get_chat_unread_count(role):
 
@@ -109,9 +118,9 @@ def get_chat_unread_count(role):
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # NAVIGATION BADGE
-# --------------------------------------------------
+# ==================================================
 
 def nav_title(label, count):
 
@@ -121,9 +130,9 @@ def nav_title(label, count):
     return label
 
 
-# --------------------------------------------------
+# ==================================================
 # LOGOUT
-# --------------------------------------------------
+# ==================================================
 
 def do_logout():
 
@@ -138,69 +147,107 @@ def do_logout():
     st.rerun()
 
 
-# --------------------------------------------------
+# ==================================================
 # LOGIN PAGE
-# --------------------------------------------------
+# ==================================================
 
 if not st.session_state.logged_in:
 
     st.title("🚀 SEOForge AI")
-    st.subheader("Autonomous Multi-Agent SEO Agency Management System")
+
+    st.subheader(
+        "Autonomous Multi-Agent SEO Agency Management System"
+    )
 
     st.divider()
 
     st.markdown("### Login to your account")
 
     email = st.text_input("Email")
+
     password = st.text_input(
         "Password",
         type="password"
     )
 
-    if st.button("Login", type="primary", use_container_width=True):
+    if st.button(
+        "Login",
+        type="primary",
+        use_container_width=True
+    ):
 
         if not email or not password:
+
             st.warning("Please enter email and password.")
 
         else:
+
             try:
+
                 user = login_user(email, password)
 
-                if user:
+                # Accept only a dictionary user object
+                if isinstance(user, dict):
 
                     st.session_state.user = user
                     st.session_state.logged_in = True
 
                     st.success("Login successful!")
+
                     st.rerun()
 
                 else:
-                    st.error("Invalid email or password.")
+
+                    st.error(
+                        "Login returned an invalid user profile. "
+                        "Please check auth_service.py."
+                    )
 
             except Exception as e:
+
                 st.error(f"Login failed: {e}")
 
     st.stop()
 
 
-# --------------------------------------------------
-# CURRENT USER
-# --------------------------------------------------
+# ==================================================
+# CURRENT USER VALIDATION
+# ==================================================
 
 user = st.session_state.user
 
-if not user:
+if not isinstance(user, dict):
+
+    st.session_state.user = None
     st.session_state.logged_in = False
+
+    st.warning(
+        "Your login session is invalid. Please login again."
+    )
+
     st.rerun()
 
 
 role = user.get("role", "")
 user_email = user.get("email", "")
 
+if not role:
+
+    st.error(
+        "User role not found. Please contact Admin."
+    )
+
+    st.stop()
+
+
+# ==================================================
+# SIDEBAR
+# ==================================================
+
 st.sidebar.title("🚀 SEOForge AI")
 
 st.sidebar.write(
-    f"Welcome, {user.get('full_name', user_email)}"
+    f"Welcome, {user.get('full_name') or user_email or 'User'}"
 )
 
 st.sidebar.caption(f"Role: {role}")
@@ -208,29 +255,30 @@ st.sidebar.caption(f"Role: {role}")
 st.sidebar.divider()
 
 
-# --------------------------------------------------
-# LOGOUT BUTTON
-# --------------------------------------------------
+if st.sidebar.button(
+    "🚪 Logout",
+    use_container_width=True
+):
 
-if st.sidebar.button("🚪 Logout", use_container_width=True):
     do_logout()
 
 
-# --------------------------------------------------
+# ==================================================
 # GEMINI STATUS
-# --------------------------------------------------
+# ==================================================
 
-gemini_ready = is_gemini_configured()
+if is_gemini_configured():
 
-if gemini_ready:
     st.sidebar.success("Gemini AI Connected")
+
 else:
+
     st.sidebar.warning("Gemini AI Not Configured")
 
 
-# --------------------------------------------------
+# ==================================================
 # ADMIN DASHBOARD
-# --------------------------------------------------
+# ==================================================
 
 if role == "admin":
 
@@ -241,8 +289,11 @@ if role == "admin":
     st.divider()
 
     # Dashboard metrics
+
     total_leads = get_table_count("leads")
+
     total_clients = get_table_count("clients")
+
     total_projects = get_table_count("projects")
 
     open_tasks = get_table_count(
@@ -253,8 +304,11 @@ if role == "admin":
     col1, col2, col3, col4 = st.columns(4)
 
     col1.metric("Total Leads", total_leads)
+
     col2.metric("Total Clients", total_clients)
+
     col3.metric("Total Projects", total_projects)
+
     col4.metric("Open Tasks", open_tasks)
 
     st.divider()
@@ -267,13 +321,11 @@ if role == "admin":
     )
 
     st.info(
-        "AI Employee task execution and automation "
-        "are still under development."
+        "Autonomous AI employee task execution "
+        "is still under development."
     )
 
-    # ----------------------------------------------
-    # ADMIN NAVIGATION COUNTS
-    # ----------------------------------------------
+    # Notification counts
 
     pending_proposals = get_badge_count(
         "proposals",
@@ -298,14 +350,14 @@ if role == "admin":
 
     chat_count = get_chat_unread_count("admin")
 
+    # Admin navigation
+
     st.sidebar.divider()
+
     st.sidebar.subheader("Admin Navigation")
 
-    # ----------------------------------------------
-    # ADMIN PAGES
-    # ----------------------------------------------
-
     admin_pages = {
+
         "Overview": None,
 
         "Leads": "pages/1_Leads.py",
@@ -350,18 +402,14 @@ if role == "admin":
 
     page_path = admin_pages[selected_page]
 
-    if page_path is not None:
+    if page_path:
 
-        try:
-            st.switch_page(page_path)
-
-        except Exception as e:
-            st.error(f"Unable to open page: {e}")
+        st.switch_page(page_path)
 
 
-# --------------------------------------------------
+# ==================================================
 # PROJECT MANAGER DASHBOARD
-# --------------------------------------------------
+# ==================================================
 
 elif role == "project_manager":
 
@@ -371,9 +419,7 @@ elif role == "project_manager":
 
     st.divider()
 
-    # ----------------------------------------------
-    # PROJECT MANAGER METRICS
-    # ----------------------------------------------
+    # Dashboard metrics
 
     total_projects = get_table_count("projects")
 
@@ -395,8 +441,11 @@ elif role == "project_manager":
     col1, col2, col3, col4 = st.columns(4)
 
     col1.metric("Total Projects", total_projects)
+
     col2.metric("Pending Tasks", pending_tasks)
+
     col3.metric("In Progress", in_progress_tasks)
+
     col4.metric("Completed", completed_tasks)
 
     st.divider()
@@ -414,17 +463,17 @@ elif role == "project_manager":
     """)
 
     st.info(
-        "Assigned tasks are currently stored in the database. "
+        "Tasks are currently stored in the database. "
         "Autonomous AI employee execution is not yet implemented."
     )
 
-    # ----------------------------------------------
-    # PROJECT MANAGER NOTIFICATION COUNTS
-    # ----------------------------------------------
+    # Notification counts
 
     reviewed_proposals = get_badge_count(
         "proposals",
-        equals={"created_by": user_email},
+        equals={
+            "created_by": user_email
+        },
         in_filters={
             "status": [
                 "Approved",
@@ -445,22 +494,25 @@ elif role == "project_manager":
 
     in_progress_count = get_badge_count(
         "agent_tasks",
-        equals={"status": "In Progress"}
+        equals={
+            "status": "In Progress"
+        }
     )
 
     pending_deliverables = get_badge_count(
         "deliverables",
-        equals={"status": "Pending"}
+        equals={
+            "status": "Pending"
+        }
     )
 
     chat_count = get_chat_unread_count("project_manager")
 
-    st.sidebar.divider()
-    st.sidebar.subheader("Project Manager Navigation")
+    # Project Manager navigation
 
-    # ----------------------------------------------
-    # PROJECT MANAGER PAGES
-    # ----------------------------------------------
+    st.sidebar.divider()
+
+    st.sidebar.subheader("Project Manager Navigation")
 
     manager_pages = {
 
@@ -507,16 +559,12 @@ elif role == "project_manager":
 
     if page_path:
 
-        try:
-            st.switch_page(page_path)
-
-        except Exception as e:
-            st.error(f"Unable to open page: {e}")
+        st.switch_page(page_path)
 
 
-# --------------------------------------------------
+# ==================================================
 # CLIENT DASHBOARD
-# --------------------------------------------------
+# ==================================================
 
 elif role == "client":
 
@@ -527,9 +575,9 @@ elif role == "client":
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # AI EMPLOYEE DASHBOARD
-# --------------------------------------------------
+# ==================================================
 
 elif role == "employee":
 
@@ -540,9 +588,9 @@ elif role == "employee":
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # UNKNOWN ROLE
-# --------------------------------------------------
+# ==================================================
 
 else:
 
@@ -552,4 +600,5 @@ else:
     )
 
     if st.button("Logout"):
+
         do_logout()

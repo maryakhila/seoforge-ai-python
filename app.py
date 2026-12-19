@@ -395,13 +395,123 @@ def project_manager_overview():
 # CLIENT PLACEHOLDER
 # ==================================================
 
-def client_dashboard():
 
+def client_dashboard():
     st.title("👤 Client Dashboard")
 
-    st.info(
-        "Client Dashboard is not implemented yet."
+    current_user = st.session_state.get("user", {})
+    client_id = current_user.get("client_id")
+
+    if not client_id:
+        st.error("Your account is not linked to a client. Please contact the administrator.")
+        return
+
+    supabase = get_supabase_client()
+
+    if supabase is None:
+        st.error("Database connection unavailable.")
+        return
+
+    # Load only this client's records
+    def load_client_data(table_name):
+        try:
+            response = (
+                supabase.table(table_name)
+                .select("*")
+                .eq("client_id", str(client_id))
+                .execute()
+            )
+            return response.data or []
+        except Exception as e:
+            st.warning(f"Could not load {table_name}: {e}")
+            return []
+
+    projects = load_client_data("projects")
+    proposals = load_client_data("proposals")
+    deliverables = load_client_data("deliverables")
+    invoices = load_client_data("billing_records")
+
+    st.subheader(
+        f"Welcome, {current_user.get('full_name') or 'Client'}!"
     )
+
+    # Dashboard summary
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric("Projects", len(projects))
+
+    with col2:
+        st.metric("Proposals", len(proposals))
+
+    with col3:
+        st.metric("Deliverables", len(deliverables))
+
+    with col4:
+        st.metric("Invoices", len(invoices))
+
+    st.divider()
+
+    # Projects
+    st.subheader("📁 My Projects")
+
+    if projects:
+        st.dataframe(
+            pd.DataFrame(projects),
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No projects assigned yet.")
+
+    st.divider()
+
+    # Proposals
+    st.subheader("📄 My Proposals")
+
+    if proposals:
+        st.dataframe(
+            pd.DataFrame(proposals),
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No proposals available.")
+
+    st.divider()
+
+    # Deliverables
+    st.subheader("📦 My Deliverables")
+
+    if deliverables:
+        st.dataframe(
+            pd.DataFrame(deliverables),
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No deliverables available yet.")
+
+    st.divider()
+
+    # Billing
+    st.subheader("💳 My Billing")
+
+    if invoices:
+        st.dataframe(
+            pd.DataFrame(invoices),
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No billing records available.")
+
+    st.divider()
+
+    st.caption(
+        "For questions or updates, use the Common Messages section."
+    )
+
 
 
 # ==================================================

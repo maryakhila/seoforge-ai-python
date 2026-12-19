@@ -3,368 +3,348 @@ import streamlit as st
 from services.supabase_service import get_supabase_client
 from services.gemini_service import generate_text
 
-st.set_page_config(
-    page_title="AI Proposal Generation",
-    page_icon="📄",
-    layout="wide"
-)
+st.set_page_config(page_title="Proposals", page_icon="📄", layout="wide")
 
-st.title("📄 AI Proposal Generation")
-st.caption("Create professional SEO proposals using Gemini AI")
+st.title("📄 Proposal Management")
 
 supabase = get_supabase_client()
 
-if supabase is None:
-    st.error("Supabase connection failed.")
+if not supabase:
+    st.error("Supabase connection failed. Please check your settings.")
     st.stop()
 
-# -----------------------------
-# LOAD CLIENTS
-# -----------------------------
+# Logged-in user
+user = st.session_state.get("user", {})
+role = user.get("role", "")
+user_email = user.get("email", "")
+user_name = user.get("full_name", user_email)
 
-try:
-    client_response = (
-        supabase.table("clients")
+if role not in ["admin", "project_manager"]:
+    st.error("You are not authorized to access this page.")
+    st.stop()
+
+
+def load_proposals():
+    response = (
+        supabase.table("proposals")
         .select("*")
         .order("created_at", desc=True)
         .execute()
     )
+    return response.data or []
 
-    clients = client_response.data or []
 
-except Exception as e:
-    st.error(f"Could not load clients: {e}")
-    st.stop()
+def load_clients():
+    response = (
+        supabase.table("clients")
+        .select("*")
+        .order("company_name")
+        .execute()
+    )
+    return response.data or []
 
-if not clients:
-    st.warning("Please add a client before generating a proposal.")
-    st.stop()
 
-client_options = {
-    f"{c.get('company_name', 'Unnamed Client')} — {c.get('email', '')}": c
-    for c in clients
-}
+# --------------------------------------------------
+# PROJECT MANAGER: CREATE AND SUBMIT PROPOSALS
+# --------------------------------------------------
 
-# -----------------------------
-# TABS
-# -----------------------------
+if role == "project_manager":
 
-tab1, tab2 = st.tabs([
-    "✨ Generate Proposal",
-    "📁 Saved Proposals"
-])
+    st.subheader("Create New Proposal")
 
-# -----------------------------
-# GENERATE PROPOSAL
-# -----------------------------
+    clients = load_clients()
 
-with tab1:
+    if not clients:
+        st.warning("No clients found. Ask Admin to add clients first.")
+    else:
 
-    st.subheader("Client and Project Details")
-
-    with st.form("proposal_generation_form"):
+        client_options = {
+            f"{c.get('company_name', 'Unnamed Client')} ({c.get('email', '')})": c
+            for c in clients
+        }
 
         selected_client_name = st.selectbox(
             "Select Client",
             list(client_options.keys())
         )
 
-        niche = st.text_input(
-            "Business Niche",
-            placeholder="Example: Dental Clinic"
-        )
+        selected_client = client_options[selected_client_name]
 
-        website = st.text_input(
-            "Website URL",
-            placeholder="https://example.com"
-        )
+        with st.form("proposal_form"):
 
-        seo_goals = st.text_area(
-            "SEO Goals",
-            placeholder="Example: Increase organic traffic, improve Google rankings and generate more leads."
-        )
+            proposal_title = st.text_input(
+                "Proposal Title",
+                placeholder="SEO Growth Proposal"
+            )
 
-        services = st.multiselect(
-            "SEO Services Required",
-            [
-                "SEO Audit",
-                "Keyword Research",
-                "On-Page SEO",
-                "Technical SEO",
-                "Content Strategy",
-                "Content Writing",
-                "Link Building",
-                "Local SEO",
-                "AEO / GEO Optimization",
-                "Monthly SEO Reporting"
-            ],
-            default=[
-                "SEO Audit",
-                "Keyword Research",
-                "On-Page SEO",
-                "Technical SEO"
-            ]
-        )
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            budget = st.number_input(
-                "Monthly Budget (EUR)",
+            amount = st.number_input(
+                "Proposal Amount (€)",
                 min_value=0.0,
                 value=500.0,
                 step=50.0
             )
 
-        with col2:
-            duration = st.selectbox(
-                "Project Duration",
-                [
-                    "3 Months",
-                    "6 Months",
-                    "9 Months",
-                    "12 Months"
-                ]
+            objective = st.text_area(
+                "Client Requirements / Objectives",
+                placeholder="Describe the client's SEO requirements..."
             )
 
-        generate_button = st.form_submit_button(
-            "✨ Generate with Gemini AI",
-            use_container_width=True
-        )
+            generate_button = st.form_submit_button(
+                "✨ Generate Proposal with Gemini"
+            )
 
-    if generate_button:
+        if generate_button:
 
-        selected_client = client_options[selected_client_name]
-
-        if not niche.strip():
-            st.warning("Please enter the business niche.")
-
-        elif not website.strip():
-            st.warning("Please enter the website URL.")
-
-        elif not seo_goals.strip():
-            st.warning("Please enter the SEO goals.")
-
-        elif not services:
-            st.warning("Please select at least one SEO service.")
-
-        else:
-
-            prompt = f"""
-You are a professional SEO agency proposal writer.
-
-Create a detailed and professional SEO service proposal.
-
-CLIENT INFORMATION:
-Company: {selected_client.get('company_name')}
-Website: {website}
-Business Niche: {niche}
-SEO Goals: {seo_goals}
-
-SELECTED SERVICES:
-{', '.join(services)}
-
-MONTHLY BUDGET:
-EUR {budget}
-
-PROJECT DURATION:
-{duration}
-
-Create the proposal using these sections:
-
-1. Executive Summary
-2. Understanding of Client Business
-3. Current SEO Challenges and Opportunities
-4. SEO Objectives
-5. Proposed SEO Strategy
-6. Detailed Scope of Work
-7. Monthly Deliverables
-8. Project Timeline
-9. Performance KPIs
-10. Reporting and Communication
-11. Investment and Pricing
-12. Terms and Conditions
-13. Conclusion
-
-Instructions:
-- Use professional business English.
-- Make the proposal specific to the client's business.
-- Include realistic SEO deliverables.
-- Do not promise guaranteed Google rankings.
-- Clearly explain the monthly budget.
-- Include a practical timeline.
-- Use headings and bullet points.
-- Do not invent website audit results.
-- Mark any unverified findings as items requiring an audit.
-"""
-
-            with st.spinner("Gemini AI is generating your proposal..."):
-
-                try:
-                    generated = generate_text(prompt)
-
-                    if not generated:
-                        st.error("Gemini did not return a proposal.")
-
-                    else:
-                        st.session_state["generated_proposal"] = generated
-                        st.session_state["proposal_client_id"] = str(
-                            selected_client.get("id")
-                        )
-                        st.session_state["proposal_client_name"] = (
-                            selected_client.get("company_name", "")
-                        )
-                        st.session_state["proposal_budget"] = budget
-
-                        st.success("Proposal generated successfully!")
-
-                except Exception as e:
-                    st.error(f"Proposal generation failed: {e}")
-
-    # -----------------------------
-    # REVIEW AND SAVE
-    # -----------------------------
-
-    if st.session_state.get("generated_proposal"):
-
-        st.divider()
-        st.subheader("📝 Review and Edit Proposal")
-
-        edited_proposal = st.text_area(
-            "Proposal Content",
-            value=st.session_state["generated_proposal"],
-            height=500,
-            key="proposal_editor"
-        )
-
-        proposal_title = st.text_input(
-            "Proposal Title",
-            value=f"SEO Proposal - {st.session_state.get('proposal_client_name', 'Client')}"
-        )
-
-        proposal_amount = st.number_input(
-            "Proposal Amount (EUR / Month)",
-            min_value=0.0,
-            value=float(st.session_state.get("proposal_budget", 0.0)),
-            step=50.0,
-            key="proposal_amount"
-        )
-
-        if st.button(
-            "💾 Save Proposal",
-            use_container_width=True
-        ):
-
-            if not proposal_title.strip() or not edited_proposal.strip():
-                st.warning("Please enter the proposal title and content.")
-
+            if not proposal_title.strip() or not objective.strip():
+                st.warning("Please enter proposal title and objectives.")
             else:
 
+                prompt = f"""
+You are an expert SEO agency proposal writer.
+
+Create a professional SEO service proposal.
+
+Client: {selected_client.get('company_name')}
+Website: {selected_client.get('website', 'Not provided')}
+Proposal title: {proposal_title}
+Budget: EUR {amount}
+Client objectives: {objective}
+
+Include:
+1. Executive Summary
+2. Client Requirements
+3. SEO Strategy
+4. Proposed Activities
+5. Deliverables
+6. Timeline
+7. Expected Outcomes
+8. Investment and Pricing
+9. Terms and Conditions
+
+Write a clear, professional proposal.
+Do not invent guaranteed SEO rankings or results.
+"""
+
+                with st.spinner("Gemini is generating the proposal..."):
+                    try:
+                        generated_content = generate_text(prompt)
+
+                        if generated_content:
+                            st.session_state["generated_proposal"] = generated_content
+                            st.session_state["proposal_title"] = proposal_title
+                            st.session_state["proposal_amount"] = amount
+                            st.session_state["proposal_client"] = selected_client
+                        else:
+                            st.error("Gemini returned an empty response.")
+
+                    except Exception as e:
+                        st.error(f"Proposal generation failed: {e}")
+
+        # Show generated proposal for editing and submission
+        if st.session_state.get("generated_proposal"):
+
+            st.divider()
+            st.subheader("Review Generated Proposal")
+
+            edited_content = st.text_area(
+                "Edit Proposal Content",
+                value=st.session_state["generated_proposal"],
+                height=450,
+                key="edited_proposal_content"
+            )
+
+            if st.button("📨 Submit Proposal to Admin", type="primary"):
+
+                client = st.session_state["proposal_client"]
+
+                proposal_data = {
+                    "client_id": str(client.get("id")),
+                    "client_name": client.get("company_name"),
+                    "title": st.session_state["proposal_title"],
+                    "amount": st.session_state["proposal_amount"],
+                    "content": edited_content,
+                    "status": "Pending",
+                    "created_by": user_email or user_name
+                }
+
                 try:
-                    proposal_data = {
-                        "client_id": st.session_state["proposal_client_id"],
-                        "client_name": st.session_state["proposal_client_name"],
-                        "title": proposal_title.strip(),
-                        "amount": proposal_amount,
-                        "content": edited_proposal,
-                        "status": "Pending"
-                    }
-
-                    supabase.table(
-                        "proposals"
-                    ).insert(proposal_data).execute()
-
-                    st.success("Proposal saved successfully!")
+                    supabase.table("proposals").insert(
+                        proposal_data
+                    ).execute()
 
                     st.session_state.pop("generated_proposal", None)
-                    st.session_state.pop("proposal_editor", None)
+                    st.session_state.pop("edited_proposal_content", None)
+                    st.session_state.pop("proposal_client", None)
 
+                    st.success("Proposal submitted to Admin for approval!")
                     st.rerun()
 
                 except Exception as e:
-                    st.error(f"Could not save proposal: {e}")
+                    st.error(f"Could not submit proposal: {e}")
 
-
-# -----------------------------
-# SAVED PROPOSALS
-# -----------------------------
-
-with tab2:
-
-    st.subheader("📁 Saved Proposals")
+    # PM can view submitted proposals and admin feedback
+    st.divider()
+    st.subheader("My Submitted Proposals")
 
     try:
-        proposal_response = (
-            supabase.table("proposals")
-            .select("*")
-            .order("created_at", desc=True)
-            .execute()
-        )
+        proposals = load_proposals()
 
-        proposals = proposal_response.data or []
+        my_proposals = [
+            p for p in proposals
+            if p.get("created_by") == (user_email or user_name)
+        ]
+
+        if not my_proposals:
+            st.info("You have not submitted any proposals yet.")
+
+        for proposal in my_proposals:
+
+            with st.expander(
+                f"{proposal.get('title')} — {proposal.get('status')}"
+            ):
+
+                st.write("**Client:**", proposal.get("client_name"))
+                st.write("**Amount:** €", proposal.get("amount"))
+                st.write("**Status:**", proposal.get("status"))
+
+                st.markdown(proposal.get("content") or "")
+
+                if proposal.get("review_notes"):
+                    st.info(
+                        "Admin Feedback: " + proposal["review_notes"]
+                    )
+
+                if proposal.get("reviewed_at"):
+                    st.caption(
+                        f"Reviewed at: {proposal['reviewed_at']}"
+                    )
+
+    except Exception as e:
+        st.error(f"Could not load proposals: {e}")
+
+
+# --------------------------------------------------
+# ADMIN: REVIEW, APPROVE OR REJECT
+# --------------------------------------------------
+
+elif role == "admin":
+
+    st.subheader("Proposal Approval Centre")
+
+    try:
+        proposals = load_proposals()
+
+        pending = [
+            p for p in proposals
+            if p.get("status") == "Pending"
+        ]
+
+        approved = [
+            p for p in proposals
+            if p.get("status") == "Approved"
+        ]
+
+        rejected = [
+            p for p in proposals
+            if p.get("status") == "Rejected"
+        ]
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Pending", len(pending))
+        col2.metric("Approved", len(approved))
+        col3.metric("Rejected", len(rejected))
+
+        st.divider()
 
         if not proposals:
-            st.info("No proposals saved yet.")
+            st.info("No proposals submitted yet.")
 
         for proposal in proposals:
 
+            status = proposal.get("status", "Pending")
+
             with st.expander(
-                f"{proposal.get('client_name', 'Client')} — "
-                f"{proposal.get('title', 'Untitled Proposal')}"
+                f"{proposal.get('title')} | "
+                f"{proposal.get('client_name')} | {status}"
             ):
 
-                st.write("**Amount:** EUR", proposal.get("amount", 0))
-                st.write("**Status:**", proposal.get("status", "Pending"))
-                st.write("**Created:**", proposal.get("created_at", ""))
+                st.write("**Client:**", proposal.get("client_name"))
+                st.write("**Amount:** €", proposal.get("amount"))
+                st.write("**Created By:**", proposal.get("created_by"))
+                st.write("**Submitted:**", proposal.get("created_at"))
 
-                st.markdown("---")
+                st.markdown("### Proposal Content")
+                st.markdown(proposal.get("content") or "")
 
-                st.markdown(
-                    proposal.get("content", "No content available.")
-                )
+                st.divider()
 
-                st.download_button(
-                    "⬇️ Download Proposal (TXT)",
-                    data=proposal.get("content", ""),
-                    file_name=f"proposal_{proposal.get('id', 'document')}.txt",
-                    mime="text/plain",
-                    key=f"download_{proposal.get('id')}"
-                )
+                if status == "Pending":
 
-                current_status = proposal.get("status", "Pending")
+                    st.markdown("### Admin Review")
 
-                status_options = [
-                    "Pending",
-                    "Accepted",
-                    "Rejected"
-                ]
+                    review_notes = st.text_area(
+                        "Feedback / Review Notes",
+                        key=f"review_{proposal['id']}"
+                    )
 
-                selected_status = st.selectbox(
-                    "Update Proposal Status",
-                    status_options,
-                    index=(
-                        status_options.index(current_status)
-                        if current_status in status_options
-                        else 0
-                    ),
-                    key=f"status_{proposal.get('id')}"
-                )
+                    col_a, col_b = st.columns(2)
 
-                if st.button(
-                    "Update Status",
-                    key=f"update_{proposal.get('id')}"
-                ):
+                    if col_a.button(
+                        "✅ Approve",
+                        key=f"approve_{proposal['id']}",
+                        type="primary"
+                    ):
 
-                    try:
-                        supabase.table("proposals").update({
-                            "status": selected_status
-                        }).eq("id", proposal.get("id")).execute()
+                        try:
+                            supabase.table("proposals").update({
+                                "status": "Approved",
+                                "review_notes": review_notes,
+                                "reviewed_by": user_email or user_name,
+                                "reviewed_at": "now()"
+                            }).eq("id", proposal["id"]).execute()
 
-                        st.success("Proposal status updated!")
-                        st.rerun()
+                            st.success("Proposal approved!")
+                            st.rerun()
 
-                    except Exception as e:
-                        st.error(f"Status update failed: {e}")
+                        except Exception as e:
+                            st.error(f"Approval failed: {e}")
+
+                    if col_b.button(
+                        "❌ Reject",
+                        key=f"reject_{proposal['id']}"
+                    ):
+
+                        if not review_notes.strip():
+                            st.warning(
+                                "Please provide feedback before rejecting."
+                            )
+                        else:
+                            try:
+                                supabase.table("proposals").update({
+                                    "status": "Rejected",
+                                    "review_notes": review_notes,
+                                    "reviewed_by": user_email or user_name,
+                                    "reviewed_at": "now()"
+                                }).eq("id", proposal["id"]).execute()
+
+                                st.success("Proposal rejected.")
+                                st.rerun()
+
+                            except Exception as e:
+                                st.error(f"Rejection failed: {e}")
+
+                else:
+
+                    st.write("**Review Status:**", status)
+                    st.write(
+                        "**Admin Feedback:**",
+                        proposal.get("review_notes") or "No feedback"
+                    )
+                    st.write(
+                        "**Reviewed By:**",
+                        proposal.get("reviewed_by") or "Not available"
+                    )
 
     except Exception as e:
         st.error(f"Could not load proposals: {e}")

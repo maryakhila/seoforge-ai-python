@@ -51,7 +51,6 @@ def get_table_count(table_name, statuses=None):
             query = query.in_("status", statuses)
 
         result = query.execute()
-
         return result.count or 0
 
     except Exception:
@@ -88,7 +87,6 @@ def get_badge_count(
                 query = query.in_(column, values)
 
         result = query.execute()
-
         return result.count or 0
 
     except Exception:
@@ -148,8 +146,9 @@ def create_page(page_path, title, icon):
         st.caption(f"Expected location: {full_path}")
         st.stop()
 
+    # Use path relative to app.py
     return st.Page(
-        str(full_path),
+        page_path,
         title=title,
         icon=icon
     )
@@ -202,23 +201,18 @@ if not st.session_state.logged_in:
     ):
 
         if not email or not password:
-
             st.warning("Please enter email and password.")
 
         else:
-
             try:
-
                 user, error = login_user(email, password)
 
                 if error:
                     st.error(error)
 
                 elif isinstance(user, dict):
-
                     st.session_state.user = user
                     st.session_state.logged_in = True
-
                     st.rerun()
 
                 else:
@@ -262,7 +256,6 @@ with logo_col:
     st.markdown("### 🚀 SEOForge AI")
 
 with logout_col:
-
     if st.button(
         "↪",
         key="sidebar_logout",
@@ -282,7 +275,137 @@ else:
 
 
 # ==================================================
-# ADMIN PAGES
+# ADMIN OVERVIEW
+# ==================================================
+
+def admin_overview():
+
+    st.title("👑 Admin Dashboard")
+    st.caption("SEOForge AI Agency Administration")
+
+    st.divider()
+
+    total_leads = get_table_count("leads")
+    total_clients = get_table_count("clients")
+    total_projects = get_table_count("projects")
+
+    open_tasks = get_table_count(
+        "agent_tasks",
+        ["Planned", "Pending", "In Progress"]
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Leads", total_leads)
+    col2.metric("Total Clients", total_clients)
+    col3.metric("Total Projects", total_projects)
+    col4.metric("Open Tasks", open_tasks)
+
+    st.divider()
+
+    st.subheader("Agency Overview")
+
+    st.write(
+        "Manage leads, clients, projects, proposals, "
+        "AI employees, tasks, reports and billing."
+    )
+
+    st.info(
+        "Autonomous AI employee task execution "
+        "is still under development."
+    )
+
+
+# ==================================================
+# PROJECT MANAGER OVERVIEW
+# ==================================================
+
+def project_manager_overview():
+
+    st.title("📊 Project Manager Overview")
+    st.caption("Monitor your projects and assigned work.")
+
+    st.divider()
+
+    total_projects = get_table_count("projects")
+
+    planned_tasks = get_badge_count(
+        "agent_tasks",
+        in_filters={
+            "status": ["Planned", "Pending"]
+        }
+    )
+
+    completed_tasks = get_badge_count(
+        "agent_tasks",
+        equals={"status": "Completed"}
+    )
+
+    in_progress_tasks = get_badge_count(
+        "agent_tasks",
+        equals={"status": "In Progress"}
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Projects", total_projects)
+    col2.metric("Pending Tasks", planned_tasks)
+    col3.metric("Completed Tasks", completed_tasks)
+    col4.metric("In Progress", in_progress_tasks)
+
+    st.divider()
+
+    st.subheader("Project Workflow")
+
+    st.write(
+        "1. Generate proposals and submit them to Admin."
+    )
+
+    st.write(
+        "2. Create and manage client projects."
+    )
+
+    st.write(
+        "3. Generate work plans and assign tasks."
+    )
+
+    st.write(
+        "4. Monitor AI Employee progress."
+    )
+
+    st.write(
+        "5. Review deliverables and communicate with Admin."
+    )
+
+
+# ==================================================
+# CLIENT PLACEHOLDER
+# ==================================================
+
+def client_dashboard():
+
+    st.title("👤 Client Dashboard")
+
+    st.info(
+        "Client Dashboard is not implemented yet."
+    )
+
+
+# ==================================================
+# EMPLOYEE PLACEHOLDER
+# ==================================================
+
+def employee_dashboard():
+
+    st.title("🤖 AI Employee Dashboard")
+
+    st.info(
+        "AI Employee Dashboard is not implemented yet."
+    )
+
+
+# ==================================================
+# ROLE-BASED NAVIGATION
 # ==================================================
 
 if role == "admin":
@@ -310,122 +433,82 @@ if role == "admin":
 
     chat_count = get_chat_unread_count("admin")
 
-    admin_pages = {
+    pages = [
 
-        "📊 Overview": st.Page(
-            lambda: None,
+        st.Page(
+            admin_overview,
             title="Overview",
-            icon="📊"
+            icon="📊",
+            default=True
         ),
 
-        "👥 Leads": create_page(
-            "pages/1_Leads.py", "Leads", "👥"
+        create_page(
+            "pages/1_Leads.py",
+            "Leads",
+            "👥"
         ),
 
-        "🏢 Clients": create_page(
-            "pages/2_Clients.py", "Clients", "🏢"
+        create_page(
+            "pages/2_Clients.py",
+            "Clients",
+            "🏢"
         ),
 
-        nav_title("📝 Proposals", pending_proposals):
-            create_page(
-                "pages/3_Proposals.py", "Proposals", "📝"
-            ),
-
-        "🤖 AI Employees": create_page(
-            "pages/4_AI_Employees.py", "AI Employees", "🤖"
+        create_page(
+            "pages/3_Proposals.py",
+            nav_title("Proposals", pending_proposals),
+            "📝"
         ),
 
-        nav_title("📋 Tasks", open_task_count):
-            create_page(
-                "pages/5_Tasks.py", "Tasks", "📋"
-            ),
-
-        "📁 Projects": create_page(
-            "pages/11_Projects.py", "Projects", "📁"
+        create_page(
+            "pages/4_AI_Employees.py",
+            "AI Employees",
+            "🤖"
         ),
 
-        "📈 Reports": create_page(
-            "pages/6_Reports.py", "Reports", "📈"
+        create_page(
+            "pages/5_Tasks.py",
+            nav_title("Tasks", open_task_count),
+            "📋"
         ),
 
-        "💳 Billing": create_page(
-            "pages/7_Billing.py", "Billing", "💳"
+        create_page(
+            "pages/11_Projects.py",
+            "Projects",
+            "📁"
         ),
 
-        nav_title("💬 Project Manager Chat", chat_count):
-            create_page(
-                "pages/12_Project_Manager_Chat.py",
-                "Project Manager Chat",
-                "💬"
-            ),
+        create_page(
+            "pages/6_Reports.py",
+            "Reports",
+            "📈"
+        ),
 
-        nav_title("🔔 Notifications", unread_notifications):
-            create_page(
-                "pages/9_Notifications.py",
-                "Notifications",
-                "🔔"
-            ),
+        create_page(
+            "pages/7_Billing.py",
+            "Billing",
+            "💳"
+        ),
 
-        "⚙️ Settings": create_page(
-            "pages/10_Settings.py", "Settings", "⚙️"
+        create_page(
+            "pages/12_Project_Manager_Chat.py",
+            nav_title("Project Manager Chat", chat_count),
+            "💬"
+        ),
+
+        create_page(
+            "pages/9_Notifications.py",
+            nav_title("Notifications", unread_notifications),
+            "🔔"
+        ),
+
+        create_page(
+            "pages/10_Settings.py",
+            "Settings",
+            "⚙️"
         )
-    }
+    ]
 
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("### Admin Navigation")
-
-    selected = st.sidebar.radio(
-        "Navigation",
-        list(admin_pages.keys()),
-        label_visibility="collapsed",
-        key="admin_navigation"
-    )
-
-    if selected == "📊 Overview":
-
-        st.title("👑 Admin Dashboard")
-        st.caption("SEOForge AI Agency Administration")
-
-        st.divider()
-
-        total_leads = get_table_count("leads")
-        total_clients = get_table_count("clients")
-        total_projects = get_table_count("projects")
-
-        open_tasks = get_table_count(
-            "agent_tasks",
-            ["Planned", "Pending", "In Progress"]
-        )
-
-        col1, col2, col3, col4 = st.columns(4)
-
-        col1.metric("Total Leads", total_leads)
-        col2.metric("Total Clients", total_clients)
-        col3.metric("Total Projects", total_projects)
-        col4.metric("Open Tasks", open_tasks)
-
-        st.divider()
-
-        st.subheader("Agency Overview")
-
-        st.write(
-            "Manage leads, clients, projects, proposals, "
-            "AI employees, tasks, reports and billing."
-        )
-
-        st.info(
-            "Autonomous AI employee task execution "
-            "is still under development."
-        )
-
-    else:
-        page = admin_pages[selected]
-        st.navigation([page], position="hidden").run()
-
-
-# ==================================================
-# PROJECT MANAGER PAGES
-# ==================================================
 
 elif role == "project_manager":
 
@@ -456,101 +539,88 @@ elif role == "project_manager":
 
     chat_count = get_chat_unread_count("project_manager")
 
-    manager_pages = {
+    pages = [
 
-        "📊 Overview / My Projects": create_page(
-            "pages/13_Project_Manager_Dashboard.py",
-            "Overview / My Projects",
-            "📊"
+        st.Page(
+            project_manager_overview,
+            title="Overview",
+            icon="📊",
+            default=True
         ),
 
-        nav_title("📝 AI Proposal Generation", reviewed_proposals):
-            create_page(
-                "pages/3_Proposals.py",
+        create_page(
+            "pages/3_Proposals.py",
+            nav_title(
                 "AI Proposal Generation",
-                "📝"
+                reviewed_proposals
             ),
+            "📝"
+        ),
 
-        nav_title("📋 Work Plans", planned_tasks):
-            create_page(
-                "pages/14_Project_Manager_Work_Plans.py",
-                "Work Plans",
-                "📋"
+        create_page(
+            "pages/13_Project_Manager_Dashboard.py",
+            "Projects (Create & My Projects)",
+            "📁"
+        ),
+
+        create_page(
+            "pages/14_Project_Manager_Work_Plans.py",
+            nav_title(
+                "Work Plans & Task Assignment",
+                planned_tasks
             ),
+            "📋"
+        ),
 
-        nav_title("📌 Task Assignment", planned_tasks):
-            create_page(
-                "pages/15_Project_Manager_Task_Assignment.py",
-                "Task Assignment",
-                "📌"
-            ),
-
-        nav_title("🤖 AI Employee Monitoring", in_progress_count):
-            create_page(
-                "pages/16_Project_Manager_Employee_Monitoring.py",
+        create_page(
+            "pages/16_Project_Manager_Employee_Monitoring.py",
+            nav_title(
                 "AI Employee Monitoring",
-                "🤖"
+                in_progress_count
             ),
+            "🤖"
+        ),
 
-        nav_title("📦 Deliverables", pending_deliverables):
-            create_page(
-                "pages/17_Project_Manager_Deliverables.py",
+        create_page(
+            "pages/17_Project_Manager_Deliverables.py",
+            nav_title(
                 "Deliverables",
-                "📦"
+                pending_deliverables
             ),
+            "📦"
+        ),
 
-        nav_title("💬 Admin Chat", chat_count):
-            create_page(
-                "pages/12_Project_Manager_Chat.py",
-                "Admin Chat",
-                "💬"
-            )
-    }
+        create_page(
+            "pages/12_Project_Manager_Chat.py",
+            nav_title("Admin Chat", chat_count),
+            "💬"
+        )
+    ]
 
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("### Project Manager Navigation")
-
-    selected = st.sidebar.radio(
-        "Navigation",
-        list(manager_pages.keys()),
-        label_visibility="collapsed",
-        key="pm_navigation"
-    )
-
-    page = manager_pages[selected]
-
-    st.navigation([page], position="hidden").run()
-
-
-# ==================================================
-# CLIENT DASHBOARD
-# ==================================================
 
 elif role == "client":
 
-    st.title("👤 Client Dashboard")
+    pages = [
+        st.Page(
+            client_dashboard,
+            title="Client Dashboard",
+            icon="👤",
+            default=True
+        )
+    ]
 
-    st.info(
-        "Client Dashboard is not implemented yet."
-    )
-
-
-# ==================================================
-# AI EMPLOYEE DASHBOARD
-# ==================================================
 
 elif role == "employee":
 
-    st.title("🤖 AI Employee Dashboard")
+    pages = [
+        st.Page(
+            employee_dashboard,
+            title="AI Employee Dashboard",
+            icon="🤖",
+            default=True
+        )
+    ]
 
-    st.info(
-        "AI Employee Dashboard is not implemented yet."
-    )
-
-
-# ==================================================
-# UNKNOWN ROLE
-# ==================================================
 
 else:
 
@@ -561,3 +631,17 @@ else:
 
     if st.button("Logout"):
         do_logout()
+
+    st.stop()
+
+
+# ==================================================
+# RUN NAVIGATION ONCE
+# ==================================================
+
+pg = st.navigation(
+    pages,
+    position="sidebar"
+)
+
+pg.run()

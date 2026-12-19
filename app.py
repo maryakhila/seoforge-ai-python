@@ -430,7 +430,11 @@ else:
             st.Page(
                 "pages/17_Project_Manager_Deliverables.py",
                 title="Deliverables"
-            )
+            ),
+            st.Page(
+    "pages/12_Project_Manager_Chat.py",
+    title="Chat"
+)
         ]
     })
 

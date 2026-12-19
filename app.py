@@ -170,42 +170,44 @@ if not st.session_state.logged_in:
         type="password"
     )
 
-    if st.button(
-        "Login",
-        type="primary",
-        use_container_width=True
-    ):
+   
+if st.button(
+    "Login",
+    type="primary",
+    use_container_width=True
+):
 
-        if not email or not password:
+    if not email or not password:
 
-            st.warning("Please enter email and password.")
+        st.warning("Please enter email and password.")
 
-        else:
+    else:
 
-            try:
+        try:
 
-                user = login_user(email, password)
+            user, error = login_user(email, password)
 
-                # Accept only a dictionary user object
-                if isinstance(user, dict):
+            if error:
 
-                    st.session_state.user = user
-                    st.session_state.logged_in = True
+                st.error(error)
 
-                    st.success("Login successful!")
+            elif isinstance(user, dict):
 
-                    st.rerun()
+                st.session_state.user = user
+                st.session_state.logged_in = True
 
-                else:
+                st.success("Login successful!")
 
-                    st.error(
-                        "Login returned an invalid user profile. "
-                        "Please check auth_service.py."
-                    )
+                st.rerun()
 
-            except Exception as e:
+            else:
 
-                st.error(f"Login failed: {e}")
+                st.error("Invalid login response. Please try again.")
+
+        except Exception as e:
+
+            st.error(f"Login failed: {e}")
+
 
     st.stop()
 

@@ -146,7 +146,6 @@ def create_page(page_path, title, icon):
         st.caption(f"Expected location: {full_path}")
         st.stop()
 
-    # Use path relative to app.py
     return st.Page(
         page_path,
         title=title,
@@ -405,6 +404,162 @@ def employee_dashboard():
 
 
 # ==================================================
+# SHARED GENERATED LEADS PAGE
+# ==================================================
+
+def shared_generated_leads_page():
+
+    st.title("👥 Generated Leads")
+    st.caption(
+        "View leads collected by SEOForge AI Lead Generator."
+    )
+
+    st.divider()
+
+    supabase = get_supabase_client()
+
+    if supabase is None:
+        st.error("Supabase connection unavailable.")
+        return
+
+    try:
+        response = (
+            supabase.table("leads")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        leads = response.data or []
+
+    except Exception as e:
+        st.error(f"Could not load generated leads: {e}")
+        return
+
+    # Metrics
+    total = len(leads)
+
+    new_count = sum(
+        1 for lead in leads
+        if str(lead.get("status", "")).lower() == "new"
+    )
+
+    qualified_count = sum(
+        1 for lead in leads
+        if str(lead.get("status", "")).lower() == "qualified"
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Total Leads", total)
+    col2.metric("New Leads", new_count)
+    col3.metric("Qualified Leads", qualified_count)
+
+    st.divider()
+
+    # Search
+    search = st.text_input(
+        "🔍 Search leads",
+        placeholder="Company, website, email, niche or city..."
+    )
+
+    statuses = sorted({
+        str(lead.get("status") or "Unknown")
+        for lead in leads
+    })
+
+    selected_status = st.selectbox(
+        "Filter by Status",
+        ["All"] + statuses
+    )
+
+    filtered_leads = leads
+
+    if selected_status != "All":
+        filtered_leads = [
+            lead for lead in filtered_leads
+            if str(lead.get("status") or "Unknown")
+            == selected_status
+        ]
+
+    if search.strip():
+
+        term = search.strip().lower()
+
+        filtered_leads = [
+            lead for lead in filtered_leads
+            if any(
+                term in str(lead.get(field) or "").lower()
+                for field in [
+                    "company_name",
+                    "website",
+                    "email",
+                    "niche",
+                    "city"
+                ]
+            )
+        ]
+
+    st.divider()
+
+    if filtered_leads:
+
+        df = pd.DataFrame(filtered_leads)
+
+        display_columns = [
+            column for column in [
+                "company_name",
+                "website",
+                "email",
+                "niche",
+                "city",
+                "status",
+                "created_at"
+            ]
+            if column in df.columns
+        ]
+
+        display_df = df[display_columns]
+
+        st.caption(
+            f"Showing {len(filtered_leads)} of {total} leads"
+        )
+
+        st.dataframe(
+            display_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "company_name": "Company",
+                "website": st.column_config.LinkColumn(
+                    "Website"
+                ),
+                "email": "Email",
+                "niche": "Business Niche",
+                "city": "Location",
+                "status": "Status",
+                "created_at": "Created At"
+            }
+        )
+
+        csv = display_df.to_csv(index=False).encode("utf-8")
+
+        st.download_button(
+            "⬇️ Download Leads CSV",
+            data=csv,
+            file_name="seoforge_generated_leads.csv",
+            mime="text/csv"
+        )
+
+    else:
+        st.info("No leads match your search or filter.")
+
+    st.caption(
+        "View-only page: editing and deleting leads are disabled."
+    )
+
+
+# ==================================================
 # ROLE-BASED NAVIGATION
 # ==================================================
 
@@ -446,6 +601,12 @@ if role == "admin":
             "pages/1_Leads.py",
             "Leads",
             "👥"
+        ),
+
+        st.Page(
+            shared_generated_leads_page,
+            title="Generated Leads",
+            icon="📋"
         ),
 
         create_page(
@@ -546,6 +707,12 @@ elif role == "project_manager":
             title="Overview",
             icon="📊",
             default=True
+        ),
+
+        st.Page(
+            shared_generated_leads_page,
+            title="Generated Leads",
+            icon="📋"
         ),
 
         create_page(

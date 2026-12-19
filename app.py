@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 from pathlib import Path
@@ -436,7 +437,6 @@ def shared_generated_leads_page():
         st.error(f"Could not load generated leads: {e}")
         return
 
-    # Metrics
     total = len(leads)
 
     new_count = sum(
@@ -457,7 +457,6 @@ def shared_generated_leads_page():
 
     st.divider()
 
-    # Search
     search = st.text_input(
         "🔍 Search leads",
         placeholder="Company, website, email, niche or city..."
@@ -713,6 +712,14 @@ elif role == "project_manager":
             shared_generated_leads_page,
             title="Generated Leads",
             icon="📋"
+        ),
+
+        # NEW: CLIENT MANAGEMENT FOR PROJECT MANAGER
+        # Uses the same Clients page as Admin.
+        create_page(
+            "pages/2_Clients.py",
+            "Clients (Create & Manage)",
+            "🏢"
         ),
 
         create_page(

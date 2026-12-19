@@ -1,10 +1,13 @@
 
 import streamlit as st
-
 from services.auth_service import login_user, logout_user
 from services.gemini_service import is_gemini_configured
 from services.supabase_service import get_supabase_client
 
+
+# --------------------------------------------------
+# PAGE CONFIG
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="SEOForge AI",
@@ -13,454 +16,540 @@ st.set_page_config(
 )
 
 
-# LOGOUT
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
 
-def do_logout():
-    logout_user()
-    st.session_state.pop("user", None)
-    st.session_state["logged_in"] = False
-    st.rerun()
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+
+if "user" not in st.session_state:
+    st.session_state.user = None
 
 
+# --------------------------------------------------
 # DATABASE HELPERS
+# --------------------------------------------------
 
 def get_table_count(table_name, statuses=None):
     try:
         supabase = get_supabase_client()
 
         if supabase is None:
-            return "—"
+            return 0
 
         query = supabase.table(table_name).select(
-            "*", count="exact"
+            "*", count="exact", head=True
         )
 
         if statuses:
             query = query.in_("status", statuses)
 
         result = query.execute()
-
-        return result.count if result.count is not None else 0
+        return result.count or 0
 
     except Exception:
-        return "—"
+        return 0
 
 
-# LOGIN
+def get_badge_count(
+    table_name,
+    equals=None,
+    not_equals=None,
+    in_filters=None
+):
+    try:
+        supabase = get_supabase_client()
 
-def show_login():
+        if supabase is None:
+            return 0
 
-    st.title("🚀 SEOForge AI")
-    st.subheader("Login")
-    st.caption("Sign in to access your dashboard.")
-
-    with st.form("login_form"):
-
-        email = st.text_input("Email")
-
-        password = st.text_input(
-            "Password",
-            type="password"
+        query = supabase.table(table_name).select(
+            "*", count="exact", head=True
         )
 
-        submitted = st.form_submit_button(
-            "Login",
-            use_container_width=True
-        )
+        if equals:
+            for column, value in equals.items():
+                query = query.eq(column, value)
 
-        if submitted:
+        if not_equals:
+            for column, value in not_equals.items():
+                query = query.neq(column, value)
 
-            if not email or not password:
-                st.error(
-                    "Please enter your email and password."
-                )
+        if in_filters:
+            for column, values in in_filters.items():
+                query = query.in_(column, values)
 
-            else:
-                user, error = login_user(email, password)
+        result = query.execute()
+        return result.count or 0
 
-                if error:
-                    st.error(error)
-
-                elif not user:
-                    st.error(
-                        "Login failed. Please try again."
-                    )
-
-                elif user.get("role") not in [
-                    "admin",
-                    "project_manager"
-                ]:
-                    st.error(
-                        "Access denied. "
-                        "Admin or Project Manager account required."
-                    )
-                    logout_user()
-
-                else:
-                    st.session_state["user"] = user
-                    st.session_state["logged_in"] = True
-                    st.rerun()
+    except Exception:
+        return 0
 
 
-# ADMIN DASHBOARD
+# --------------------------------------------------
+# CHAT UNREAD COUNT
+# --------------------------------------------------
 
-def show_admin_dashboard():
+def get_chat_unread_count(role):
 
-    user = st.session_state["user"]
+    if role not in ["admin", "project_manager"]:
+        return 0
 
-    st.title("🚀 SEOForge AI")
-    st.subheader("Admin Dashboard")
-
-    st.write(
-        f"Welcome, {user.get('full_name') or 'Admin'}!"
+    read_column = (
+        "read_by_admin"
+        if role == "admin"
+        else "read_by_project_manager"
     )
 
-    st.caption("Agency Administration Panel")
+    return get_badge_count(
+        "manager_chat_messages",
+        equals={read_column: False},
+        not_equals={"sender": role}
+    )
 
-    if st.button("Logout"):
-        do_logout()
+
+# --------------------------------------------------
+# NAVIGATION BADGE
+# --------------------------------------------------
+
+def nav_title(label, count):
+
+    if count > 0:
+        return f"{label} · {count} new"
+
+    return label
+
+
+# --------------------------------------------------
+# LOGOUT
+# --------------------------------------------------
+
+def do_logout():
+
+    try:
+        logout_user()
+    except Exception:
+        pass
+
+    st.session_state.user = None
+    st.session_state.logged_in = False
+
+    st.rerun()
+
+
+# --------------------------------------------------
+# LOGIN PAGE
+# --------------------------------------------------
+
+if not st.session_state.logged_in:
+
+    st.title("🚀 SEOForge AI")
+    st.subheader("Autonomous Multi-Agent SEO Agency Management System")
+
+    st.divider()
+
+    st.markdown("### Login to your account")
+
+    email = st.text_input("Email")
+    password = st.text_input(
+        "Password",
+        type="password"
+    )
+
+    if st.button("Login", type="primary", use_container_width=True):
+
+        if not email or not password:
+            st.warning("Please enter email and password.")
+
+        else:
+            try:
+                user = login_user(email, password)
+
+                if user:
+
+                    st.session_state.user = user
+                    st.session_state.logged_in = True
+
+                    st.success("Login successful!")
+                    st.rerun()
+
+                else:
+                    st.error("Invalid email or password.")
+
+            except Exception as e:
+                st.error(f"Login failed: {e}")
+
+    st.stop()
+
+
+# --------------------------------------------------
+# CURRENT USER
+# --------------------------------------------------
+
+user = st.session_state.user
+
+if not user:
+    st.session_state.logged_in = False
+    st.rerun()
+
+
+role = user.get("role", "")
+user_email = user.get("email", "")
+
+st.sidebar.title("🚀 SEOForge AI")
+
+st.sidebar.write(
+    f"Welcome, {user.get('full_name', user_email)}"
+)
+
+st.sidebar.caption(f"Role: {role}")
+
+st.sidebar.divider()
+
+
+# --------------------------------------------------
+# LOGOUT BUTTON
+# --------------------------------------------------
+
+if st.sidebar.button("🚪 Logout", use_container_width=True):
+    do_logout()
+
+
+# --------------------------------------------------
+# GEMINI STATUS
+# --------------------------------------------------
+
+gemini_ready = is_gemini_configured()
+
+if gemini_ready:
+    st.sidebar.success("Gemini AI Connected")
+else:
+    st.sidebar.warning("Gemini AI Not Configured")
+
+
+# --------------------------------------------------
+# ADMIN DASHBOARD
+# --------------------------------------------------
+
+if role == "admin":
+
+    st.title("👑 Admin Dashboard")
+
+    st.caption("SEOForge AI Agency Administration")
+
+    st.divider()
+
+    # Dashboard metrics
+    total_leads = get_table_count("leads")
+    total_clients = get_table_count("clients")
+    total_projects = get_table_count("projects")
+
+    open_tasks = get_table_count(
+        "agent_tasks",
+        ["Planned", "Pending", "In Progress"]
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Leads", total_leads)
+    col2.metric("Total Clients", total_clients)
+    col3.metric("Total Projects", total_projects)
+    col4.metric("Open Tasks", open_tasks)
 
     st.divider()
 
     st.subheader("Agency Overview")
 
-    cols = st.columns(5)
-
-    cols[0].metric("AI Employees", "8")
-    cols[1].metric("Leads", get_table_count("leads"))
-    cols[2].metric("Clients", get_table_count("clients"))
-    cols[3].metric("Projects", get_table_count("projects"))
-
-    cols[4].metric(
-        "Open Tasks",
-        get_table_count(
-            "agent_tasks",
-            ["Planned", "Pending", "In Progress"]
-        )
-    )
-
-    st.divider()
-
-    st.subheader("System Status")
-
     st.write(
-        "Gemini API:",
-        "Configured" if is_gemini_configured()
-        else "Not configured"
+        "Manage leads, clients, projects, proposals, "
+        "AI employees, tasks, reports and billing."
     )
-
-    supabase = get_supabase_client()
-
-    st.write(
-        "Supabase:",
-        "Configured" if supabase else "Not configured"
-    )
-
-    st.subheader("Admin Responsibilities")
-
-    st.markdown("""
-    - Lead Management
-    - Client Management
-    - Proposal Management
-    - AI Employee Monitoring
-    - Task Monitoring
-    - Projects
-    - Reports and Analytics
-    - Billing and Revenue
-    """)
-
-
-# PROJECT MANAGER DASHBOARD
-
-def show_project_manager_dashboard():
-
-    user = st.session_state["user"]
-
-    st.title("📊 Project Manager Dashboard")
-
-    st.write(
-        f"Welcome, {user.get('full_name') or 'Project Manager'}!"
-    )
-
-    st.caption("Project and AI Employee Management Panel")
-
-    if st.button("Logout"):
-        do_logout()
-
-    st.divider()
-
-    st.subheader("Project Overview")
-
-    cols = st.columns(4)
-
-    cols[0].metric(
-        "Total Projects",
-        get_table_count("projects")
-    )
-
-    cols[1].metric(
-        "Pending Tasks",
-        get_table_count(
-            "agent_tasks",
-            ["Planned", "Pending"]
-        )
-    )
-
-    cols[2].metric(
-        "In Progress",
-        get_table_count(
-            "agent_tasks",
-            ["In Progress"]
-        )
-    )
-
-    cols[3].metric(
-        "Completed Tasks",
-        get_table_count(
-            "agent_tasks",
-            ["Completed", "Done"]
-        )
-    )
-
-    st.divider()
-
-    st.subheader("Recent AI Employee Tasks")
-
-    try:
-        supabase = get_supabase_client()
-
-        if supabase is None:
-            st.warning("Supabase is not configured.")
-
-        else:
-            result = (
-                supabase.table("agent_tasks")
-                .select("*")
-                .order("created_at", desc=True)
-                .limit(20)
-                .execute()
-            )
-
-            tasks = result.data or []
-
-            if tasks:
-                for task in tasks:
-
-                    with st.expander(
-                        f"{task.get('agent_id', 'Agent')} — "
-                        f"{task.get('title', 'Untitled Task')}"
-                    ):
-
-                        st.write(
-                            "**Status:**",
-                            task.get("status", "Unknown")
-                        )
-
-                        st.write(
-                            "**Priority:**",
-                            task.get("priority", "Not set")
-                        )
-
-                        st.write(
-                            "**Description:**",
-                            task.get("description") or "No description"
-                        )
-
-                        st.write(
-                            "**Output:**",
-                            task.get("output_summary")
-                            or "Not completed yet"
-                        )
-
-            else:
-                st.info("No tasks available yet.")
-
-    except Exception as e:
-        st.error(f"Could not load tasks: {e}")
-
-    st.divider()
-
-    st.subheader("Project Manager Responsibilities")
-
-    st.markdown("""
-    - Manage assigned projects.
-    - Prepare project workplans.
-    - Assign tasks to AI Employees.
-    - Monitor employee progress.
-    - Review deliverables and reports.
-    - Prepare client proposals.
-    - Report progress to Admin.
-    """)
 
     st.info(
-        "Task execution and automatic AI Employee assignment "
+        "AI Employee task execution and automation "
         "are still under development."
     )
 
+    # ----------------------------------------------
+    # ADMIN NAVIGATION COUNTS
+    # ----------------------------------------------
 
-# ACCESS DENIED
+    pending_proposals = get_badge_count(
+        "proposals",
+        equals={"status": "Pending"}
+    )
 
-def show_access_denied():
+    open_task_count = get_badge_count(
+        "agent_tasks",
+        in_filters={
+            "status": [
+                "Planned",
+                "Pending",
+                "In Progress"
+            ]
+        }
+    )
 
-    st.title("SEOForge AI")
+    unread_notifications = get_badge_count(
+        "notifications",
+        equals={"is_read": False}
+    )
+
+    chat_count = get_chat_unread_count("admin")
+
+    st.sidebar.divider()
+    st.sidebar.subheader("Admin Navigation")
+
+    # ----------------------------------------------
+    # ADMIN PAGES
+    # ----------------------------------------------
+
+    admin_pages = {
+        "Overview": None,
+
+        "Leads": "pages/1_Leads.py",
+
+        "Clients": "pages/2_Clients.py",
+
+        nav_title(
+            "Proposals",
+            pending_proposals
+        ): "pages/3_Proposals.py",
+
+        "AI Employees": "pages/4_AI_Employees.py",
+
+        nav_title(
+            "Tasks",
+            open_task_count
+        ): "pages/5_Tasks.py",
+
+        "Projects": "pages/11_Projects.py",
+
+        "Reports": "pages/6_Reports.py",
+
+        "Billing": "pages/7_Billing.py",
+
+        nav_title(
+            "Project Manager Chat",
+            chat_count
+        ): "pages/12_Project_Manager_Chat.py",
+
+        nav_title(
+            "Notifications",
+            unread_notifications
+        ): "pages/9_Notifications.py",
+
+        "Settings": "pages/10_Settings.py"
+    }
+
+    selected_page = st.sidebar.radio(
+        "Select Page",
+        list(admin_pages.keys())
+    )
+
+    page_path = admin_pages[selected_page]
+
+    if page_path is not None:
+
+        try:
+            st.switch_page(page_path)
+
+        except Exception as e:
+            st.error(f"Unable to open page: {e}")
+
+
+# --------------------------------------------------
+# PROJECT MANAGER DASHBOARD
+# --------------------------------------------------
+
+elif role == "project_manager":
+
+    st.title("📊 Project Manager Dashboard")
+
+    st.caption("Project Management Workspace")
+
+    st.divider()
+
+    # ----------------------------------------------
+    # PROJECT MANAGER METRICS
+    # ----------------------------------------------
+
+    total_projects = get_table_count("projects")
+
+    pending_tasks = get_table_count(
+        "agent_tasks",
+        ["Planned", "Pending"]
+    )
+
+    in_progress_tasks = get_table_count(
+        "agent_tasks",
+        ["In Progress"]
+    )
+
+    completed_tasks = get_table_count(
+        "agent_tasks",
+        ["Completed"]
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Projects", total_projects)
+    col2.metric("Pending Tasks", pending_tasks)
+    col3.metric("In Progress", in_progress_tasks)
+    col4.metric("Completed", completed_tasks)
+
+    st.divider()
+
+    st.subheader("Your Responsibilities")
+
+    st.markdown("""
+    - Manage client projects.
+    - Generate SEO work plans using Gemini AI.
+    - Assign tasks to AI employees.
+    - Monitor employee task progress.
+    - Review deliverables.
+    - Prepare proposals for Admin approval.
+    - Communicate with Admin.
+    """)
+
+    st.info(
+        "Assigned tasks are currently stored in the database. "
+        "Autonomous AI employee execution is not yet implemented."
+    )
+
+    # ----------------------------------------------
+    # PROJECT MANAGER NOTIFICATION COUNTS
+    # ----------------------------------------------
+
+    reviewed_proposals = get_badge_count(
+        "proposals",
+        equals={"created_by": user_email},
+        in_filters={
+            "status": [
+                "Approved",
+                "Rejected"
+            ]
+        }
+    )
+
+    planned_tasks = get_badge_count(
+        "agent_tasks",
+        in_filters={
+            "status": [
+                "Planned",
+                "Pending"
+            ]
+        }
+    )
+
+    in_progress_count = get_badge_count(
+        "agent_tasks",
+        equals={"status": "In Progress"}
+    )
+
+    pending_deliverables = get_badge_count(
+        "deliverables",
+        equals={"status": "Pending"}
+    )
+
+    chat_count = get_chat_unread_count("project_manager")
+
+    st.sidebar.divider()
+    st.sidebar.subheader("Project Manager Navigation")
+
+    # ----------------------------------------------
+    # PROJECT MANAGER PAGES
+    # ----------------------------------------------
+
+    manager_pages = {
+
+        "Overview / My Projects":
+            "pages/13_Project_Manager_Dashboard.py",
+
+        nav_title(
+            "AI Proposal Generation",
+            reviewed_proposals
+        ): "pages/3_Proposals.py",
+
+        nav_title(
+            "Work Plans",
+            planned_tasks
+        ): "pages/14_Project_Manager_Work_Plans.py",
+
+        nav_title(
+            "Task Assignment",
+            planned_tasks
+        ): "pages/15_Project_Manager_Task_Assignment.py",
+
+        nav_title(
+            "AI Employee Monitoring",
+            in_progress_count
+        ): "pages/16_Project_Manager_Employee_Monitoring.py",
+
+        nav_title(
+            "Deliverables",
+            pending_deliverables
+        ): "pages/17_Project_Manager_Deliverables.py",
+
+        nav_title(
+            "Admin Chat",
+            chat_count
+        ): "pages/12_Project_Manager_Chat.py"
+    }
+
+    selected_page = st.sidebar.radio(
+        "Select Page",
+        list(manager_pages.keys())
+    )
+
+    page_path = manager_pages[selected_page]
+
+    if page_path:
+
+        try:
+            st.switch_page(page_path)
+
+        except Exception as e:
+            st.error(f"Unable to open page: {e}")
+
+
+# --------------------------------------------------
+# CLIENT DASHBOARD
+# --------------------------------------------------
+
+elif role == "client":
+
+    st.title("👤 Client Dashboard")
+
+    st.info(
+        "Client Dashboard is not implemented yet."
+    )
+
+
+# --------------------------------------------------
+# AI EMPLOYEE DASHBOARD
+# --------------------------------------------------
+
+elif role == "employee":
+
+    st.title("🤖 AI Employee Dashboard")
+
+    st.info(
+        "AI Employee Dashboard is not implemented yet."
+    )
+
+
+# --------------------------------------------------
+# UNKNOWN ROLE
+# --------------------------------------------------
+
+else:
 
     st.error(
-        "This dashboard is not available for your account."
+        "Your account role is not recognized. "
+        "Please contact the administrator."
     )
 
     if st.button("Logout"):
         do_logout()
-
-
-# NAVIGATION AND ROLE ACCESS
-
-if not st.session_state.get("logged_in"):
-
-    navigation = st.navigation([
-        st.Page(
-            show_login,
-            title="Login",
-            default=True
-        )
-    ])
-
-else:
-
-    user = st.session_state.get("user", {})
-    role = user.get("role")
-
-    # ADMIN NAVIGATION
-
-    if role == "admin":
-
-        navigation = st.navigation({
-            "Admin Dashboard": [
-
-                st.Page(
-                    show_admin_dashboard,
-                    title="Overview",
-                    default=True
-                ),
-
-                st.Page(
-                    "pages/1_Leads.py",
-                    title="Leads"
-                ),
-
-                st.Page(
-                    "pages/2_Clients.py",
-                    title="Clients"
-                ),
-
-                st.Page(
-                    "pages/3_Proposals.py",
-                    title="Proposals"
-                ),
-
-                st.Page(
-                    "pages/4_AI_Employees.py",
-                    title="AI Employees"
-                ),
-
-                st.Page(
-                    "pages/5_Tasks.py",
-                    title="Tasks"
-                ),
-
-                st.Page(
-                    "pages/11_Projects.py",
-                    title="Projects"
-                ),
-
-                st.Page(
-                    "pages/6_Reports.py",
-                    title="Reports"
-                ),
-
-                st.Page(
-                    "pages/7_Billing.py",
-                    title="Billing"
-                ),
-
-                st.Page(
-                    "pages/12_Project_Manager_Chat.py",
-                    title="Chat"
-                ),
-
-                st.Page(
-                    "pages/9_Notifications.py",
-                    title="Notifications"
-                ),
-
-                st.Page(
-                    "pages/10_Settings.py",
-                    title="Settings"
-                ),
-
-                st.Page(
-                    "pages/8_Database_Test.py",
-                    title="Database Test"
-                )
-            ]
-        })
-
-    # PROJECT MANAGER NAVIGATION
-
-    elif role == "project_manager":
-
-        navigation = st.navigation({
-            "Project Manager": [
-
-                st.Page(
-                    "pages/13_Project_Manager_Dashboard.py",
-                    title="Overview / My Projects",
-                    default=True
-                ),
-                st.Page(
-    "pages/3_Proposals.py",
-    title="AI Proposal Generation"
-),
-
-                st.Page(
-                    "pages/14_Project_Manager_Work_Plans.py",
-                    title="Work Plans"
-                ),
-
-                st.Page(
-                    "pages/15_Project_Manager_Task_Assignment.py",
-                    title="Task Assignment"
-                ),
-
-                st.Page(
-                    "pages/16_Project_Manager_Employee_Monitoring.py",
-                    title="AI Employee Monitoring"
-                ),
-
-                st.Page(
-                    "pages/17_Project_Manager_Deliverables.py",
-                    title="Deliverables"
-                ),
-
-                st.Page(
-                    "pages/12_Project_Manager_Chat.py",
-                    title="Chat"
-                )
-            ]
-        })
-
-    # OTHER ROLES
-
-    else:
-
-        navigation = st.navigation([
-            st.Page(
-                show_access_denied,
-                title="Access Restricted",
-                default=True
-            )
-        ])
-
-
-# RUN NAVIGATION
-
-navigation.run()

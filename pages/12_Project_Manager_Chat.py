@@ -1,251 +1,124 @@
 
 import streamlit as st
+from datetime import datetime, timezone
+
 from services.supabase_service import get_supabase_client
 
-st.set_page_config(
-    page_title="AGT-01 Project Manager Chat",
-    page_icon="💬",
-    layout="wide"
-)
 
 st.title("💬 AGT-01 ↔ Project Manager Chat")
 st.caption("Private conversation between Lead Generator and Project Manager")
 
-supabase = get_supabase_client()
 
-if supabase is None:
-    st.error("Supabase connection failed.")
-    st.stop()
-
-
-# ==========================================
-# IDENTIFY LOGGED-IN USER
-# ==========================================
+# ------------------------------------------
+# CURRENT USER
+# ------------------------------------------
 
 user = st.session_state.get("user", {})
 
 if not isinstance(user, dict):
-    user = {}
+    st.error("Please login first.")
+    st.stop()
 
-profile = user.get("profile", {})
-if not isinstance(profile, dict):
-    profile = {}
+role = str(user.get("role") or "").lower().strip()
+agent_id = str(user.get("agent_id") or "").upper().strip()
 
-user_metadata = user.get("user_metadata", {})
-if not isinstance(user_metadata, dict):
-    user_metadata = {}
+is_manager = role in ("project_manager", "projectmanager", "manager")
+is_agt01 = role == "employee" and agent_id == "AGT-01"
 
-# Read role from available session locations
-raw_role = (
-    user.get("role")
-    or profile.get("role")
-    or user_metadata.get("role")
-    or st.session_state.get("role")
-    or ""
-)
-
-role = str(raw_role).strip().lower().replace("-", "_").replace(" ", "_")
-
-# Read agent ID
-raw_agent_id = (
-    user.get("agent_id")
-    or profile.get("agent_id")
-    or user_metadata.get("agent_id")
-    or st.session_state.get("agent_id")
-    or ""
-)
-
-agent_id = str(raw_agent_id).strip().upper()
-
-
-# ==========================================
-# ACCESS CONTROL
-# ==========================================
-
-is_agt01 = (
-    role == "employee"
-    and agent_id == "AGT-01"
-)
-
-is_project_manager = role in [
-    "project_manager",
-    "projectmanager",
-    "manager"
-]
-
-if is_agt01:
-    chat_role = "AGT-01"
-
-elif is_project_manager:
-    chat_role = "project_manager"
-
-else:
+if not (is_manager or is_agt01):
     st.error("You are not authorized to access this chat.")
-    st.info(
-        "This chat is only for AGT-01 Lead Generator "
-        "and the Project Manager."
-    )
+    st.stop()
+
+supabase = get_supabase_client()
+
+if supabase is None:
+    st.error("Supabase connection unavailable.")
     st.stop()
 
 
-# ==========================================
-# CHAT SETTINGS
-# ==========================================
-
-display_names = {
-    "AGT-01": "AGT-01 Lead Generator",
-    "project_manager": "Project Manager"
-}
-
-read_column = (
-    "read_by_agt01"
-    if chat_role == "AGT-01"
-    else "read_by_project_manager"
-)
-
-other_role = (
-    "project_manager"
-    if chat_role == "AGT-01"
-    else "AGT-01"
-)
-
-
-# ==========================================
+# ------------------------------------------
 # LOAD MESSAGES
-# ==========================================
+# ------------------------------------------
 
-def load_messages():
+try:
     response = (
         supabase.table("agt01_pm_chat_messages")
         .select("*")
-        .order("created_at", desc=True)
-        .execute()
-    )
-    return response.data or []
-
-
-def mark_as_read(message_id):
-    (
-        supabase.table("agt01_pm_chat_messages")
-        .update({read_column: True})
-        .eq("id", message_id)
+        .order("created_at", desc=False)
         .execute()
     )
 
-
-def send_message(message):
-    data = {
-        "sender": chat_role,
-        "message": message.strip()
-    }
-
-    (
-        supabase.table("agt01_pm_chat_messages")
-        .insert(data)
-        .execute()
-    )
-
-
-try:
-    messages = load_messages()
+    messages = response.data or []
 
 except Exception as e:
-    st.error(f"Could not load messages: {e}")
+    st.error(f"Could not load chat: {e}")
     st.stop()
 
 
-# ==========================================
-# MARK INCOMING MESSAGES AS READ
-# ==========================================
+# ------------------------------------------
+# DISPLAY MESSAGES
+# ------------------------------------------
 
-for msg in messages:
-    if (
-        msg.get("sender") == other_role
-        and not msg.get(read_column, False)
-    ):
-        try:
-            mark_as_read(msg["id"])
-        except Exception:
-            pass
+for message in messages:
 
+    sender = message.get("sender", "Unknown")
+    content = message.get("message", "")
+    timestamp = message.get("created_at", "")
 
-# ==========================================
-# CHAT HEADER
-# ==========================================
-
-st.caption(f"Signed in as: {display_names[chat_role]}")
-
-if st.button("🔄 Refresh Chat"):
-    st.rerun()
-
-st.divider()
-
-
-# ==========================================
-# CONVERSATION
-# ==========================================
-
-st.subheader("📨 Conversation")
-
-if not messages:
-    st.info("No messages yet. Start the conversation!")
-
-for msg in reversed(messages):
-
-    sender = msg.get("sender", "")
-    is_me = sender == chat_role
+    is_me = (
+        (is_manager and sender == "project_manager")
+        or (is_agt01 and sender == "AGT-01")
+    )
 
     with st.chat_message("user" if is_me else "assistant"):
+        st.markdown(f"**{sender}**")
+        st.write(content)
 
-        st.caption(
-            display_names.get(sender, sender)
-        )
-
-        st.write(msg.get("message", ""))
-
-        st.caption(
-            str(msg.get("created_at", ""))
-        )
+        if timestamp:
+            st.caption(timestamp)
 
 
-# ==========================================
+# ------------------------------------------
 # SEND MESSAGE
-# ==========================================
+# ------------------------------------------
 
 st.divider()
 
-st.subheader("✉️ Send Message")
+with st.form("agt01_pm_chat_form", clear_on_submit=True):
 
-if chat_role == "AGT-01":
-    placeholder = "Write your message to the Project Manager..."
-else:
-    placeholder = "Write your message to AGT-01..."
-
-with st.form("agt01_pm_message_form", clear_on_submit=True):
-
-    message_text = st.text_area(
-        "Your message",
-        placeholder=placeholder,
-        height=120
+    new_message = st.text_area(
+        "Write your message",
+        placeholder="Type your message here..."
     )
 
     send = st.form_submit_button(
-        "Send Message",
+        "➤ Send Message",
+        type="primary",
         use_container_width=True
     )
 
-    if send:
+if send:
 
-        if not message_text.strip():
-            st.warning("Please enter a message.")
+    if not new_message.strip():
+        st.warning("Please enter a message.")
 
-        else:
-            try:
-                send_message(message_text)
+    else:
+        sender_value = (
+            "project_manager" if is_manager else "AGT-01"
+        )
 
-                st.success("Message sent successfully!")
+        try:
+            supabase.table("agt01_pm_chat_messages").insert({
+                "sender": sender_value,
+                "message": new_message.strip()
+            }).execute()
 
-                st.rerun()
+            st.success("Message sent!")
+            st.rerun()
 
-            except Exception as e:
-                st.error(f"Could not send message: {e}")
+        except Exception as e:
+            st.error(f"Could not send message: {e}")
+
+
+if st.button("🔄 Refresh Chat"):
+    st.rerun()

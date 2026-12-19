@@ -6,17 +6,14 @@ from services.supabase_service import get_supabase_client
 
 
 # ==================================================
-# PAGE CONFIG
+# PAGE HEADER
 # ==================================================
 
-st.set_page_config(
-    page_title="SEOForge AI Messages",
-    page_icon="💬",
-    layout="wide"
+st.title("💬 SEOForge AI Messages")
+st.caption(
+    "Send messages to Admin, Project Manager and AI Employees."
 )
 
-st.title("💬 SEOForge AI Messages")
-st.caption("Send private messages to Admin, Project Manager and AI Employees.")
 
 # ==================================================
 # CURRENT USER
@@ -29,7 +26,11 @@ if not isinstance(user, dict) or not user.get("id"):
     st.stop()
 
 current_user_id = str(user["id"])
-current_user_name = user.get("full_name") or user.get("email") or "User"
+current_user_name = (
+    user.get("full_name")
+    or user.get("email")
+    or "User"
+)
 
 supabase = get_supabase_client()
 
@@ -123,16 +124,20 @@ else:
     if send_new_message:
 
         if not first_message.strip():
+
             st.warning("Please enter a message.")
 
         else:
 
             try:
+
                 # Create conversation
                 conversation_result = (
                     supabase.table("conversations")
                     .insert({
-                        "conversation_name": recipient_options[selected_recipient],
+                        "conversation_name": recipient_options[
+                            selected_recipient
+                        ],
                         "conversation_type": "direct",
                         "created_by": current_user_id
                     })
@@ -148,7 +153,9 @@ else:
                 conversation_id = conversation_data[0]["id"]
 
                 # Add both participants
-                supabase.table("conversation_participants").insert([
+                supabase.table(
+                    "conversation_participants"
+                ).insert([
                     {
                         "conversation_id": conversation_id,
                         "user_id": current_user_id
@@ -168,8 +175,12 @@ else:
 
                 # Update conversation timestamp
                 supabase.table("conversations").update({
-                    "updated_at": datetime.now(timezone.utc).isoformat()
-                }).eq("id", conversation_id).execute()
+                    "updated_at": datetime.now(
+                        timezone.utc
+                    ).isoformat()
+                }).eq(
+                    "id", conversation_id
+                ).execute()
 
                 st.success("Message sent successfully!")
                 st.rerun()
@@ -211,7 +222,9 @@ try:
 
     if not conversation_ids:
 
-        st.info("No messages yet. Use New Message to start a conversation.")
+        st.info(
+            "No messages yet. Use New Message to start a conversation."
+        )
         st.stop()
 
     conversation_response = (
@@ -250,7 +263,9 @@ for message in all_messages:
 
     cid = str(message.get("conversation_id"))
 
-    messages_by_conversation.setdefault(cid, []).append(message)
+    messages_by_conversation.setdefault(
+        cid, []
+    ).append(message)
 
 
 def get_last_message(conversation):
@@ -328,6 +343,10 @@ inbox_tab, sent_tab, all_tab = st.tabs([
 ])
 
 
+# ==================================================
+# RENDER CONVERSATION LIST
+# ==================================================
+
 def render_conversation_list(conversation_list, widget_key):
 
     if not conversation_list:
@@ -340,6 +359,7 @@ def render_conversation_list(conversation_list, widget_key):
     for conversation in conversation_list:
 
         cid = str(conversation["id"])
+
         last_message = get_last_message(conversation)
 
         title = get_conversation_title(conversation)
@@ -347,7 +367,9 @@ def render_conversation_list(conversation_list, widget_key):
         preview = ""
 
         if last_message:
-            preview = str(last_message.get("message") or "")[:45]
+            preview = str(
+                last_message.get("message") or ""
+            )[:45]
 
         conversation_labels[cid] = f"{title} — {preview}"
 
@@ -355,7 +377,7 @@ def render_conversation_list(conversation_list, widget_key):
         "Select conversation",
         options=list(conversation_labels.keys()),
         format_func=lambda value: conversation_labels[value],
-        key=widget_key
+        key=f"{widget_key}_conversation_select"
     )
 
     selected_conversation = next(
@@ -382,8 +404,11 @@ def render_conversation_list(conversation_list, widget_key):
 
     # Mark conversation as read
     try:
+
         supabase.table("conversation_participants").update({
-            "last_read_at": datetime.now(timezone.utc).isoformat()
+            "last_read_at": datetime.now(
+                timezone.utc
+            ).isoformat()
         }).eq(
             "conversation_id", selected_id
         ).eq(
@@ -391,6 +416,7 @@ def render_conversation_list(conversation_list, widget_key):
         ).execute()
 
     except Exception as e:
+
         st.warning(f"Could not update read status: {e}")
 
     # Display messages
@@ -399,9 +425,15 @@ def render_conversation_list(conversation_list, widget_key):
         sender_id = str(message.get("sender_id"))
 
         if sender_id == current_user_id:
+
             sender_name = "You"
+
         else:
-            sender_profile = profile_map.get(sender_id, {})
+
+            sender_profile = profile_map.get(
+                sender_id, {}
+            )
+
             sender_name = (
                 sender_profile.get("full_name")
                 or sender_profile.get("agent_id")
@@ -421,13 +453,28 @@ def render_conversation_list(conversation_list, widget_key):
 
         st.divider()
 
-    # Reply form
-    with st.form(f"reply_form_{selected_id}"):
+    # --------------------------------------------------
+    # REPLY FORM
+    # Unique keys for every tab and conversation
+    # --------------------------------------------------
+
+    reply_form_key = (
+        f"reply_form_{widget_key}_{selected_id}"
+    )
+
+    reply_text_key = (
+        f"reply_text_{widget_key}_{selected_id}"
+    )
+
+    with st.form(
+        reply_form_key,
+        clear_on_submit=True
+    ):
 
         reply_text = st.text_area(
             "Reply",
             placeholder="Write your reply...",
-            key=f"reply_text_{selected_id}"
+            key=reply_text_key
         )
 
         send_reply = st.form_submit_button(
@@ -452,8 +499,12 @@ def render_conversation_list(conversation_list, widget_key):
                 }).execute()
 
                 supabase.table("conversations").update({
-                    "updated_at": datetime.now(timezone.utc).isoformat()
-                }).eq("id", selected_id).execute()
+                    "updated_at": datetime.now(
+                        timezone.utc
+                    ).isoformat()
+                }).eq(
+                    "id", selected_id
+                ).execute()
 
                 st.success("Reply sent!")
                 st.rerun()
@@ -463,25 +514,40 @@ def render_conversation_list(conversation_list, widget_key):
                 st.error(f"Could not send reply: {e}")
 
 
+# ==================================================
+# DISPLAY TABS
+# ==================================================
+
 with inbox_tab:
+
     render_conversation_list(
         inbox_conversations,
-        "inbox_conversation_select"
+        "inbox"
     )
+
 
 with sent_tab:
+
     render_conversation_list(
         sent_conversations,
-        "sent_conversation_select"
+        "sent"
     )
+
 
 with all_tab:
+
     render_conversation_list(
         conversations,
-        "all_conversation_select"
+        "all"
     )
 
 
+# ==================================================
+# FOOTER
+# ==================================================
+
 st.caption(
-    "Private direct messages are visible only to conversation participants."
+    "Messages are displayed for conversations associated "
+    "with your account. Server-side participant authorization "
+    "and RLS policies must also be configured for private messaging."
 )

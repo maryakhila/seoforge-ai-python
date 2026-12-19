@@ -612,14 +612,28 @@ elif role == "client":
 
 elif role == "employee":
 
-    pages = [
-        st.Page(
-            employee_dashboard,
-            title="AI Employee Dashboard",
-            icon="🤖",
-            default=True
-        )
-    ]
+    agent_id = str(user.get("agent_id") or "").upper()
+
+    if agent_id == "AGT-01":
+
+        pages = [
+            create_page(
+                "pages/18_AGT_01_Lead_Generator.py",
+                "Lead Generator Dashboard",
+                "🎯"
+            )
+        ]
+
+    else:
+
+        pages = [
+            st.Page(
+                employee_dashboard,
+                title="AI Employee Dashboard",
+                icon="🤖",
+                default=True
+            )
+        ]
 
 
 else:

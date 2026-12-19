@@ -6,14 +6,32 @@ import requests
 from services.supabase_service import get_supabase_client
 
 
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
+
+st.set_page_config(
+    page_title="AGT-01 Lead Generator",
+    page_icon="🎯",
+    layout="wide"
+)
+
 st.title("🎯 AGT-01 Lead Generator")
 st.caption("AI Employee Dashboard")
 
+# Chat with Project Manager
+st.page_link(
+    "pages/12_Project_Manager_Chat.py",
+    label="💬 Chat with Project Manager",
+    icon="💬"
+)
+
 st.divider()
 
-# --------------------------------
+
+# ==========================================
 # DATABASE CONNECTION
-# --------------------------------
+# ==========================================
 
 supabase = get_supabase_client()
 
@@ -22,9 +40,9 @@ if supabase is None:
     st.stop()
 
 
-# --------------------------------
+# ==========================================
 # APIFY CONFIGURATION
-# --------------------------------
+# ==========================================
 
 def get_apify_token():
     try:
@@ -33,9 +51,9 @@ def get_apify_token():
         return None
 
 
-# --------------------------------
+# ==========================================
 # LOAD LEADS
-# --------------------------------
+# ==========================================
 
 def load_leads():
     try:
@@ -45,6 +63,7 @@ def load_leads():
             .order("created_at", desc=True)
             .execute()
         )
+
         return response.data or []
 
     except Exception as e:
@@ -55,9 +74,9 @@ def load_leads():
 leads = load_leads()
 
 
-# --------------------------------
+# ==========================================
 # DASHBOARD METRICS
-# --------------------------------
+# ==========================================
 
 total_leads = len(leads)
 
@@ -80,9 +99,9 @@ col3.metric("Qualified Leads", qualified_leads)
 st.divider()
 
 
-# --------------------------------
+# ==========================================
 # NORMALIZE APIFY RESULTS
-# --------------------------------
+# ==========================================
 
 def normalize_lead(item, niche, location):
 
@@ -104,13 +123,15 @@ def normalize_lead(item, niche, location):
         or item.get("emailAddress")
     )
 
-    # Some scraper results provide emails as a list.
     if not email:
         emails = item.get("emails") or []
+
         if isinstance(emails, list) and emails:
             first_email = emails[0]
+
             if isinstance(first_email, dict):
                 email = first_email.get("email")
+
             elif isinstance(first_email, str):
                 email = first_email
 
@@ -133,9 +154,9 @@ def normalize_lead(item, niche, location):
     }
 
 
-# --------------------------------
-# DUPLICATE CHECK
-# --------------------------------
+# ==========================================
+# DUPLICATE CHECK AND SAVE
+# ==========================================
 
 def save_new_leads(new_leads):
 
@@ -150,15 +171,29 @@ def save_new_leads(new_leads):
     existing_keys = set()
 
     for lead in existing:
-        website = (lead.get("website") or "").strip().lower().rstrip("/")
-        email = (lead.get("email") or "").strip().lower()
-        name = (lead.get("company_name") or "").strip().lower()
-        city = (lead.get("city") or "").strip().lower()
+
+        website = (
+            lead.get("website") or ""
+        ).strip().lower().rstrip("/")
+
+        email = (
+            lead.get("email") or ""
+        ).strip().lower()
+
+        name = (
+            lead.get("company_name") or ""
+        ).strip().lower()
+
+        city = (
+            lead.get("city") or ""
+        ).strip().lower()
 
         if website:
             existing_keys.add(("website", website))
+
         elif email:
             existing_keys.add(("email", email))
+
         elif name:
             existing_keys.add(("name", name, city))
 
@@ -166,15 +201,28 @@ def save_new_leads(new_leads):
 
     for lead in new_leads:
 
-        website = (lead.get("website") or "").strip().lower().rstrip("/")
-        email = (lead.get("email") or "").strip().lower()
-        name = (lead.get("company_name") or "").strip().lower()
-        city = (lead.get("city") or "").strip().lower()
+        website = (
+            lead.get("website") or ""
+        ).strip().lower().rstrip("/")
+
+        email = (
+            lead.get("email") or ""
+        ).strip().lower()
+
+        name = (
+            lead.get("company_name") or ""
+        ).strip().lower()
+
+        city = (
+            lead.get("city") or ""
+        ).strip().lower()
 
         if website:
             key = ("website", website)
+
         elif email:
             key = ("email", email)
+
         else:
             key = ("name", name, city)
 
@@ -185,14 +233,16 @@ def save_new_leads(new_leads):
         rows_to_insert.append(lead)
 
     if rows_to_insert:
-        supabase.table("leads").insert(rows_to_insert).execute()
+        supabase.table("leads").insert(
+            rows_to_insert
+        ).execute()
 
     return len(rows_to_insert)
 
 
-# --------------------------------
+# ==========================================
 # GENERATE LEADS WITH APIFY
-# --------------------------------
+# ==========================================
 
 st.subheader("🔍 Generate New Leads")
 
@@ -235,13 +285,17 @@ with st.form("lead_generation_form"):
 if generate:
 
     if not niche.strip() or not location.strip():
-        st.warning("Enter both business niche and location.")
+
+        st.warning(
+            "Enter both business niche and location."
+        )
 
     else:
 
         apify_token = get_apify_token()
 
         if not apify_token:
+
             st.error(
                 "Apify token not found. Add APIFY_API_TOKEN "
                 "to Streamlit Cloud Secrets."
@@ -249,7 +303,9 @@ if generate:
 
         else:
 
-            st.info("Connecting to Apify. Please wait...")
+            st.info(
+                "Connecting to Apify. Please wait..."
+            )
 
             actor_url = (
                 "https://api.apify.com/v2/acts/"
@@ -268,7 +324,9 @@ if generate:
 
             try:
 
-                with st.spinner("Searching Google Maps businesses..."):
+                with st.spinner(
+                    "Searching Google Maps businesses..."
+                ):
 
                     apify_response = requests.post(
                         actor_url,
@@ -280,8 +338,10 @@ if generate:
                     )
 
                 if not apify_response.ok:
+
                     st.error(
-                        f"Apify API error ({apify_response.status_code}): "
+                        f"Apify API error "
+                        f"({apify_response.status_code}): "
                         f"{apify_response.text[:1000]}"
                     )
 
@@ -290,6 +350,7 @@ if generate:
                     results = apify_response.json()
 
                     if not isinstance(results, list):
+
                         st.error(
                             "Unexpected Apify response. "
                             "Please check the Apify Actor output."
@@ -309,12 +370,16 @@ if generate:
 
                             if lead:
 
-                                if website_required and not lead["website"]:
+                                if (
+                                    website_required
+                                    and not lead["website"]
+                                ):
                                     continue
 
                                 normalized.append(lead)
 
                         if not normalized:
+
                             st.warning(
                                 "No matching businesses found. "
                                 "Try another niche or location."
@@ -322,9 +387,13 @@ if generate:
 
                         else:
 
-                            with st.spinner("Saving leads to Supabase..."):
+                            with st.spinner(
+                                "Saving leads to Supabase..."
+                            ):
 
-                                saved_count = save_new_leads(normalized)
+                                saved_count = save_new_leads(
+                                    normalized
+                                )
 
                             st.success(
                                 f"Collection complete! "
@@ -333,6 +402,7 @@ if generate:
                             )
 
                             if saved_count < len(normalized):
+
                                 st.info(
                                     f"{len(normalized) - saved_count} "
                                     "duplicate leads were skipped."
@@ -341,24 +411,31 @@ if generate:
                             st.rerun()
 
             except requests.exceptions.Timeout:
+
                 st.error(
-                    "Apify request timed out. Try again with a smaller "
-                    "lead limit."
+                    "Apify request timed out. Try again with "
+                    "a smaller lead limit."
                 )
 
             except requests.exceptions.RequestException as e:
-                st.error(f"Apify connection error: {e}")
+
+                st.error(
+                    f"Apify connection error: {e}"
+                )
 
             except Exception as e:
-                st.error(f"Lead collection failed: {e}")
+
+                st.error(
+                    f"Lead collection failed: {e}"
+                )
 
 
 st.divider()
 
 
-# --------------------------------
+# ==========================================
 # LEAD HISTORY
-# --------------------------------
+# ==========================================
 
 st.subheader("📋 Lead History")
 
@@ -369,7 +446,8 @@ if leads:
     df = pd.DataFrame(leads)
 
     display_columns = [
-        column for column in [
+        column
+        for column in [
             "company_name",
             "website",
             "email",
@@ -387,5 +465,17 @@ if leads:
         hide_index=True
     )
 
+    csv_data = df[display_columns].to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        "⬇️ Download Leads CSV",
+        data=csv_data,
+        file_name="seoforge_leads.csv",
+        mime="text/csv"
+    )
+
 else:
+
     st.info("No leads saved yet.")

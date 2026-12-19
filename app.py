@@ -416,6 +416,10 @@ else:
                     title="Overview / My Projects",
                     default=True
                 ),
+                st.Page(
+    "pages/3_Proposals.py",
+    title="AI Proposal Generation"
+),
 
                 st.Page(
                     "pages/14_Project_Manager_Work_Plans.py",

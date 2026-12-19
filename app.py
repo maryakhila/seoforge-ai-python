@@ -17,6 +17,9 @@ st.set_page_config(
     layout="wide"
 )
 
+# Absolute project directory
+APP_DIR = Path(__file__).resolve().parent
+
 
 # ==================================================
 # SESSION STATE
@@ -134,16 +137,41 @@ def nav_title(label, count):
 def open_page(page_path):
 
     if not page_path:
+        st.error("Page path is missing.")
         return
 
-    if Path(page_path).is_file():
-        st.switch_page(page_path)
+    # Resolve page relative to app.py
+    full_path = (APP_DIR / page_path).resolve()
 
-    else:
+    # Prevent paths outside the project directory
+    try:
+        full_path.relative_to(APP_DIR)
+    except ValueError:
+        st.error("Invalid page path.")
+        return
+
+    if not full_path.is_file():
+
         st.error(f"Page file not found: {page_path}")
+
         st.warning(
             "Please check the filename inside your GitHub pages folder."
         )
+
+        st.caption(
+            f"Expected location: {full_path}"
+        )
+
+        return
+
+    try:
+        st.switch_page(str(full_path))
+
+    except Exception as e:
+
+        st.error(f"Unable to open page: {page_path}")
+
+        st.exception(e)
 
 
 # ==================================================

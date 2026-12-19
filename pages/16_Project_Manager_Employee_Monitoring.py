@@ -1,6 +1,7 @@
 
 import streamlit as st
 import pandas as pd
+from datetime import datetime, timezone
 
 from services.supabase_service import get_supabase_client
 
@@ -21,6 +22,15 @@ supabase = get_supabase_client()
 
 if supabase is None:
     st.error("Supabase connection is not configured.")
+    st.stop()
+
+
+# ACCESS CONTROL
+
+user = st.session_state.get("user", {})
+
+if user.get("role") not in ["project_manager", "admin"]:
+    st.error("Access denied. Manager access only.")
     st.stop()
 
 
@@ -65,22 +75,25 @@ total_tasks = len(tasks)
 
 pending_tasks = sum(
     1 for task in tasks
-    if task.get("status") in ["Planned", "Pending"]
+    if str(task.get("status", "")).lower()
+    in ["planned", "pending"]
 )
 
 running_tasks = sum(
     1 for task in tasks
-    if task.get("status") == "In Progress"
+    if str(task.get("status", "")).lower()
+    in ["in progress", "in_progress"]
 )
 
 completed_tasks = sum(
     1 for task in tasks
-    if task.get("status") in ["Completed", "Done"]
+    if str(task.get("status", "")).lower()
+    in ["completed", "done"]
 )
 
 failed_tasks = sum(
     1 for task in tasks
-    if task.get("status") == "Failed"
+    if str(task.get("status", "")).lower() == "failed"
 )
 
 
@@ -96,17 +109,127 @@ cols[4].metric("Failed", failed_tasks)
 st.divider()
 
 
+# MANUAL TASK STATUS UPDATE - MANAGER ONLY
+
+st.subheader("✏️ Manual Task Status Update")
+
+if tasks:
+
+    employee_options = sorted(set(
+        task.get("agent_id")
+        for task in tasks
+        if task.get("agent_id")
+    ))
+
+    selected_update_employee = st.selectbox(
+        "Select Employee",
+        employee_options,
+        format_func=lambda x: f"{x} - {EMPLOYEES.get(x, 'Employee')}",
+        key="update_employee"
+    )
+
+    employee_tasks = [
+        task for task in tasks
+        if task.get("agent_id") == selected_update_employee
+    ]
+
+    if employee_tasks:
+
+        selected_task = st.selectbox(
+            "Select Assigned Task",
+            employee_tasks,
+            format_func=lambda x: (
+                f"{x.get('title', 'Untitled')} "
+                f"({x.get('status', 'Pending')})"
+            ),
+            key="update_task"
+        )
+
+        status_options = [
+            "Pending",
+            "In Progress",
+            "Completed",
+            "Failed"
+        ]
+
+        current_status = str(
+            selected_task.get("status") or "Pending"
+        ).lower().replace("_", " ")
+
+        status_map = {
+            "planned": "Pending",
+            "pending": "Pending",
+            "in progress": "In Progress",
+            "completed": "Completed",
+            "done": "Completed",
+            "failed": "Failed"
+        }
+
+        default_status = status_map.get(
+            current_status, "Pending"
+        )
+
+        selected_new_status = st.selectbox(
+            "Update Task Status",
+            status_options,
+            index=status_options.index(default_status),
+            key="new_task_status"
+        )
+
+        if st.button(
+            "💾 Save Task Status",
+            type="primary",
+            use_container_width=True
+        ):
+
+            update_data = {
+                "status": selected_new_status
+            }
+
+            now = datetime.now(timezone.utc).isoformat()
+
+            if selected_new_status == "In Progress":
+                update_data["started_at"] = now
+
+            elif selected_new_status == "Completed":
+                update_data["completed_at"] = now
+
+            elif selected_new_status in ["Pending", "Failed"]:
+                update_data["completed_at"] = None
+
+            try:
+
+                supabase.table("agent_tasks").update(
+                    update_data
+                ).eq(
+                    "task_id",
+                    selected_task["task_id"]
+                ).execute()
+
+                st.success("Task status updated successfully!")
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"Could not update task: {e}")
+
+else:
+    st.info("No tasks available for updating.")
+
+
+st.divider()
+
+
 # EMPLOYEE FILTER
 
 st.subheader("Employee Task Monitoring")
 
-employee_options = [
+employee_filter_options = [
     "All Employees"
 ] + list(EMPLOYEES.keys())
 
 selected_employee = st.selectbox(
     "Filter by AI Employee",
-    employee_options
+    employee_filter_options
 )
 
 status_options = [
@@ -136,10 +259,18 @@ if selected_employee != "All Employees":
 
 if selected_status != "All Statuses":
 
-    filtered_tasks = [
-        task for task in filtered_tasks
-        if task.get("status") == selected_status
-    ]
+    if selected_status == "Pending":
+        filtered_tasks = [
+            task for task in filtered_tasks
+            if str(task.get("status", "")).lower()
+            in ["planned", "pending"]
+        ]
+    else:
+        filtered_tasks = [
+            task for task in filtered_tasks
+            if str(task.get("status", "")).lower()
+            == selected_status.lower()
+        ]
 
 
 st.write(f"Showing {len(filtered_tasks)} task(s)")
@@ -218,15 +349,22 @@ for agent_id, employee_name in EMPLOYEES.items():
         "Total Tasks": len(employee_tasks),
         "Pending": sum(
             1 for task in employee_tasks
-            if task.get("status") in ["Planned", "Pending"]
+            if str(task.get("status", "")).lower()
+            in ["planned", "pending"]
         ),
         "In Progress": sum(
             1 for task in employee_tasks
-            if task.get("status") == "In Progress"
+            if str(task.get("status", "")).lower()
+            in ["in progress", "in_progress"]
         ),
         "Completed": sum(
             1 for task in employee_tasks
-            if task.get("status") in ["Completed", "Done"]
+            if str(task.get("status", "")).lower()
+            in ["completed", "done"]
+        ),
+        "Failed": sum(
+            1 for task in employee_tasks
+            if str(task.get("status", "")).lower() == "failed"
         )
     })
 
@@ -241,9 +379,10 @@ if summary_rows:
 
 
 st.caption(
-    "Monitoring currently reads task records from Supabase. "
-    "Live AI execution and automatic progress updates are not yet implemented."
+    "Task statuses are stored in Supabase. "
+    "Manual updates are available to Admin and Project Manager."
 )
 
-if st.button("Refresh Monitoring", use_container_width=True):
+
+if st.button("🔄 Refresh Monitoring", use_container_width=True):
     st.rerun()

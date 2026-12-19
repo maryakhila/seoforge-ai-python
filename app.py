@@ -421,6 +421,11 @@ else:
                 st.Page(
                     "pages/14_Project_Manager_Work_Plans.py",
                     title="Work Plans"
+                ),
+
+                st.Page(
+                    "pages/15_Project_Manager_Task_Assignment.py",
+                    title="Task Assignment"
                 )
             ]
         })

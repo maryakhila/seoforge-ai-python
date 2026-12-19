@@ -33,9 +33,11 @@ if supabase is None:
     st.stop()
 
 
-# Selected conversation state
 if "selected_message_conversation" not in st.session_state:
     st.session_state.selected_message_conversation = None
+
+if "selected_message_tab" not in st.session_state:
+    st.session_state.selected_message_tab = None
 
 
 # ==================================================
@@ -162,6 +164,7 @@ with st.expander("✉️ Compose New Message", expanded=False):
                     }).eq("id", conversation_id).execute()
 
                     st.session_state.selected_message_conversation = conversation_id
+                    st.session_state.selected_message_tab = "sent"
 
                     st.success("Message sent successfully!")
                     st.rerun()
@@ -219,7 +222,6 @@ try:
 
     all_messages = message_response.data or []
 
-    # Load participants for all conversations
     all_participants_response = (
         supabase.table("conversation_participants")
         .select("conversation_id, user_id")
@@ -323,10 +325,11 @@ def render_conversation_detail(conversation_id, tab_key):
     st.divider()
 
     if st.button(
-    "← Back to conversations",
-    key=f"back_{tab_key}_{conversation_id}"
-):
+        "← Back to conversations",
+        key=f"back_{tab_key}_{conversation_id}"
+    ):
         st.session_state.selected_message_conversation = None
+        st.session_state.selected_message_tab = None
         st.rerun()
 
     st.subheader(f"💬 {title}")
@@ -335,7 +338,6 @@ def render_conversation_detail(conversation_id, tab_key):
         str(conversation_id), []
     )
 
-    # Mark conversation as read
     try:
         supabase.table("conversation_participants").update({
             "last_read_at": datetime.now(timezone.utc).isoformat()
@@ -348,7 +350,6 @@ def render_conversation_detail(conversation_id, tab_key):
     except Exception as e:
         st.warning(f"Could not update read status: {e}")
 
-    # Display all messages
     for message in selected_messages:
 
         sender_id = str(message.get("sender_id"))
@@ -376,11 +377,10 @@ def render_conversation_detail(conversation_id, tab_key):
 
     st.divider()
 
-    # Reply only inside opened conversation
-   with st.form(
-    f"reply_form_{tab_key}_{conversation_id}",
-    clear_on_submit=True
-):
+    with st.form(
+        f"reply_form_{tab_key}_{conversation_id}",
+        clear_on_submit=True
+    ):
         reply_text = st.text_area(
             "Write your reply",
             placeholder="Type your reply here..."
@@ -424,26 +424,27 @@ def render_conversation_detail(conversation_id, tab_key):
 
 def render_conversation_list(conversation_list, tab_key):
 
+    selected_id = st.session_state.selected_message_conversation
+    selected_tab = st.session_state.selected_message_tab
+
+    if selected_id and selected_tab == tab_key:
+
+        matching_conversation = next(
+            (
+                item for item in conversation_list
+                if str(item["id"]) == str(selected_id)
+            ),
+            None
+        )
+
+        if matching_conversation:
+            render_conversation_detail(selected_id, tab_key)
+            return
+
     if not conversation_list:
         st.info("No conversations here yet.")
         return
 
-    selected_id = st.session_state.selected_message_conversation
-
-    # If a conversation is open in this tab, show its detail
-    matching_conversation = next(
-        (
-            item for item in conversation_list
-            if str(item["id"]) == str(selected_id)
-        ),
-        None
-    )
-
-    if matching_conversation:
-       render_conversation_detail(selected_id, tab_key)
-        return
-
-    # Otherwise show only the conversation list
     for conversation in conversation_list:
 
         cid = str(conversation["id"])
@@ -476,6 +477,7 @@ def render_conversation_list(conversation_list, tab_key):
                     use_container_width=True
                 ):
                     st.session_state.selected_message_conversation = cid
+                    st.session_state.selected_message_tab = tab_key
                     st.rerun()
 
 

@@ -1,6 +1,7 @@
 
 import streamlit as st
 import pandas as pd
+import requests
 
 from services.supabase_service import get_supabase_client
 
@@ -22,22 +23,36 @@ if supabase is None:
 
 
 # --------------------------------
+# APIFY CONFIGURATION
+# --------------------------------
+
+def get_apify_token():
+    try:
+        return st.secrets.get("APIFY_API_TOKEN")
+    except Exception:
+        return None
+
+
+# --------------------------------
 # LOAD LEADS
 # --------------------------------
 
-try:
-    response = (
-        supabase.table("leads")
-        .select("*")
-        .order("created_at", desc=True)
-        .execute()
-    )
+def load_leads():
+    try:
+        response = (
+            supabase.table("leads")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return response.data or []
 
-    leads = response.data or []
+    except Exception as e:
+        st.error(f"Could not load leads: {e}")
+        return []
 
-except Exception as e:
-    st.error(f"Could not load leads: {e}")
-    leads = []
+
+leads = load_leads()
 
 
 # --------------------------------
@@ -66,7 +81,117 @@ st.divider()
 
 
 # --------------------------------
-# GENERATE LEADS
+# NORMALIZE APIFY RESULTS
+# --------------------------------
+
+def normalize_lead(item, niche, location):
+
+    company_name = (
+        item.get("title")
+        or item.get("name")
+        or item.get("companyName")
+        or item.get("company_name")
+    )
+
+    website = (
+        item.get("website")
+        or item.get("websiteUrl")
+        or item.get("url")
+    )
+
+    email = (
+        item.get("email")
+        or item.get("emailAddress")
+    )
+
+    # Some scraper results provide emails as a list.
+    if not email:
+        emails = item.get("emails") or []
+        if isinstance(emails, list) and emails:
+            first_email = emails[0]
+            if isinstance(first_email, dict):
+                email = first_email.get("email")
+            elif isinstance(first_email, str):
+                email = first_email
+
+    city = (
+        item.get("city")
+        or item.get("address")
+        or location
+    )
+
+    if not company_name:
+        return None
+
+    return {
+        "company_name": str(company_name).strip(),
+        "website": str(website).strip() if website else None,
+        "email": str(email).strip() if email else None,
+        "niche": niche,
+        "city": str(city).strip() if city else location,
+        "status": "New"
+    }
+
+
+# --------------------------------
+# DUPLICATE CHECK
+# --------------------------------
+
+def save_new_leads(new_leads):
+
+    existing_response = (
+        supabase.table("leads")
+        .select("company_name, website, email, city")
+        .execute()
+    )
+
+    existing = existing_response.data or []
+
+    existing_keys = set()
+
+    for lead in existing:
+        website = (lead.get("website") or "").strip().lower().rstrip("/")
+        email = (lead.get("email") or "").strip().lower()
+        name = (lead.get("company_name") or "").strip().lower()
+        city = (lead.get("city") or "").strip().lower()
+
+        if website:
+            existing_keys.add(("website", website))
+        elif email:
+            existing_keys.add(("email", email))
+        elif name:
+            existing_keys.add(("name", name, city))
+
+    rows_to_insert = []
+
+    for lead in new_leads:
+
+        website = (lead.get("website") or "").strip().lower().rstrip("/")
+        email = (lead.get("email") or "").strip().lower()
+        name = (lead.get("company_name") or "").strip().lower()
+        city = (lead.get("city") or "").strip().lower()
+
+        if website:
+            key = ("website", website)
+        elif email:
+            key = ("email", email)
+        else:
+            key = ("name", name, city)
+
+        if key in existing_keys:
+            continue
+
+        existing_keys.add(key)
+        rows_to_insert.append(lead)
+
+    if rows_to_insert:
+        supabase.table("leads").insert(rows_to_insert).execute()
+
+    return len(rows_to_insert)
+
+
+# --------------------------------
+# GENERATE LEADS WITH APIFY
 # --------------------------------
 
 st.subheader("🔍 Generate New Leads")
@@ -83,13 +208,21 @@ with st.form("lead_generation_form"):
         placeholder="Example: Riga, Latvia"
     )
 
+    max_leads = st.number_input(
+        "Maximum leads to collect",
+        min_value=1,
+        max_value=20,
+        value=5,
+        step=1
+    )
+
     website_required = st.checkbox(
-        "Find business websites",
+        "Prefer businesses with websites",
         value=True
     )
 
     email_required = st.checkbox(
-        "Find business emails",
+        "Collect email addresses when available",
         value=True
     )
 
@@ -98,19 +231,126 @@ with st.form("lead_generation_form"):
         type="primary"
     )
 
-    if generate:
 
-        if not niche or not location:
-            st.warning("Enter business niche and location.")
+if generate:
+
+    if not niche.strip() or not location.strip():
+        st.warning("Enter both business niche and location.")
+
+    else:
+
+        apify_token = get_apify_token()
+
+        if not apify_token:
+            st.error(
+                "Apify token not found. Add APIFY_API_TOKEN "
+                "to Streamlit Cloud Secrets."
+            )
 
         else:
-            st.session_state["agt01_niche"] = niche
-            st.session_state["agt01_location"] = location
 
-            st.info(
-                "Search details saved. "
-                "Lead collection integration is the next step."
+            st.info("Connecting to Apify. Please wait...")
+
+            actor_url = (
+                "https://api.apify.com/v2/acts/"
+                "compass~crawler-google-places/"
+                "run-sync-get-dataset-items"
             )
+
+            actor_input = {
+                "searchStringsArray": [niche.strip()],
+                "locationQuery": location.strip(),
+                "maxCrawledPlacesPerSearch": int(max_leads),
+                "language": "en",
+                "maxReviews": 0,
+                "maxImages": 0
+            }
+
+            try:
+
+                with st.spinner("Searching Google Maps businesses..."):
+
+                    apify_response = requests.post(
+                        actor_url,
+                        headers={
+                            "Authorization": f"Bearer {apify_token}"
+                        },
+                        json=actor_input,
+                        timeout=300
+                    )
+
+                if not apify_response.ok:
+                    st.error(
+                        f"Apify API error ({apify_response.status_code}): "
+                        f"{apify_response.text[:1000]}"
+                    )
+
+                else:
+
+                    results = apify_response.json()
+
+                    if not isinstance(results, list):
+                        st.error(
+                            "Unexpected Apify response. "
+                            "Please check the Apify Actor output."
+                        )
+
+                    else:
+
+                        normalized = []
+
+                        for item in results:
+
+                            lead = normalize_lead(
+                                item,
+                                niche.strip(),
+                                location.strip()
+                            )
+
+                            if lead:
+
+                                if website_required and not lead["website"]:
+                                    continue
+
+                                normalized.append(lead)
+
+                        if not normalized:
+                            st.warning(
+                                "No matching businesses found. "
+                                "Try another niche or location."
+                            )
+
+                        else:
+
+                            with st.spinner("Saving leads to Supabase..."):
+
+                                saved_count = save_new_leads(normalized)
+
+                            st.success(
+                                f"Collection complete! "
+                                f"{len(normalized)} businesses found. "
+                                f"{saved_count} new leads saved."
+                            )
+
+                            if saved_count < len(normalized):
+                                st.info(
+                                    f"{len(normalized) - saved_count} "
+                                    "duplicate leads were skipped."
+                                )
+
+                            st.rerun()
+
+            except requests.exceptions.Timeout:
+                st.error(
+                    "Apify request timed out. Try again with a smaller "
+                    "lead limit."
+                )
+
+            except requests.exceptions.RequestException as e:
+                st.error(f"Apify connection error: {e}")
+
+            except Exception as e:
+                st.error(f"Lead collection failed: {e}")
 
 
 st.divider()
@@ -121,6 +361,8 @@ st.divider()
 # --------------------------------
 
 st.subheader("📋 Lead History")
+
+leads = load_leads()
 
 if leads:
 

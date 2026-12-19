@@ -430,6 +430,10 @@ else:
                 st.Page(
     "pages/16_Project_Manager_Employee_Monitoring.py",
     title="AI Employee Monitoring"
+),
+                st.Page(
+    "pages/17_Project_Manager_Deliverables.py",
+    title="Deliverables"
 )
             ]
         })

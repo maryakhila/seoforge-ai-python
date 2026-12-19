@@ -17,7 +17,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# Absolute project directory
 APP_DIR = Path(__file__).resolve().parent
 
 
@@ -125,53 +124,35 @@ def get_chat_unread_count(role):
 def nav_title(label, count):
 
     if count > 0:
-        return f"{label}   🔴 {count} NEW"
+        return f"{label} 🔴 {count} NEW"
 
     return label
 
 
 # ==================================================
-# PAGE NAVIGATION HELPER
+# PAGE REGISTRATION
 # ==================================================
 
-def open_page(page_path):
+def create_page(page_path, title, icon):
 
-    if not page_path:
-        st.error("Page path is missing.")
-        return
-
-    # Resolve page relative to app.py
     full_path = (APP_DIR / page_path).resolve()
 
-    # Prevent paths outside the project directory
     try:
         full_path.relative_to(APP_DIR)
     except ValueError:
-        st.error("Invalid page path.")
-        return
+        st.error(f"Invalid page path: {page_path}")
+        st.stop()
 
     if not full_path.is_file():
-
         st.error(f"Page file not found: {page_path}")
+        st.caption(f"Expected location: {full_path}")
+        st.stop()
 
-        st.warning(
-            "Please check the filename inside your GitHub pages folder."
-        )
-
-        st.caption(
-            f"Expected location: {full_path}"
-        )
-
-        return
-
-    try:
-        st.switch_page(str(full_path))
-
-    except Exception as e:
-
-        st.error(f"Unable to open page: {page_path}")
-
-        st.exception(e)
+    return st.Page(
+        str(full_path),
+        title=title,
+        icon=icon
+    )
 
 
 # ==================================================
@@ -192,7 +173,7 @@ def do_logout():
 
 
 # ==================================================
-# LOGIN PAGE
+# LOGIN
 # ==================================================
 
 if not st.session_state.logged_in:
@@ -231,7 +212,6 @@ if not st.session_state.logged_in:
                 user, error = login_user(email, password)
 
                 if error:
-
                     st.error(error)
 
                 elif isinstance(user, dict):
@@ -242,11 +222,9 @@ if not st.session_state.logged_in:
                     st.rerun()
 
                 else:
-
                     st.error("Invalid login response.")
 
             except Exception as e:
-
                 st.error(f"Login failed: {e}")
 
     st.stop()
@@ -270,14 +248,12 @@ role = user.get("role", "")
 user_email = user.get("email", "")
 
 if not role:
-
     st.error("User role not found. Contact Admin.")
-
     st.stop()
 
 
 # ==================================================
-# COMPACT SIDEBAR HEADER
+# SIDEBAR HEADER
 # ==================================================
 
 logo_col, logout_col = st.sidebar.columns([5, 1])
@@ -306,7 +282,7 @@ else:
 
 
 # ==================================================
-# ADMIN NAVIGATION
+# ADMIN PAGES
 # ==================================================
 
 if role == "admin":
@@ -334,65 +310,80 @@ if role == "admin":
 
     chat_count = get_chat_unread_count("admin")
 
+    admin_pages = {
+
+        "📊 Overview": st.Page(
+            lambda: None,
+            title="Overview",
+            icon="📊"
+        ),
+
+        "👥 Leads": create_page(
+            "pages/1_Leads.py", "Leads", "👥"
+        ),
+
+        "🏢 Clients": create_page(
+            "pages/2_Clients.py", "Clients", "🏢"
+        ),
+
+        nav_title("📝 Proposals", pending_proposals):
+            create_page(
+                "pages/3_Proposals.py", "Proposals", "📝"
+            ),
+
+        "🤖 AI Employees": create_page(
+            "pages/4_AI_Employees.py", "AI Employees", "🤖"
+        ),
+
+        nav_title("📋 Tasks", open_task_count):
+            create_page(
+                "pages/5_Tasks.py", "Tasks", "📋"
+            ),
+
+        "📁 Projects": create_page(
+            "pages/11_Projects.py", "Projects", "📁"
+        ),
+
+        "📈 Reports": create_page(
+            "pages/6_Reports.py", "Reports", "📈"
+        ),
+
+        "💳 Billing": create_page(
+            "pages/7_Billing.py", "Billing", "💳"
+        ),
+
+        nav_title("💬 Project Manager Chat", chat_count):
+            create_page(
+                "pages/12_Project_Manager_Chat.py",
+                "Project Manager Chat",
+                "💬"
+            ),
+
+        nav_title("🔔 Notifications", unread_notifications):
+            create_page(
+                "pages/9_Notifications.py",
+                "Notifications",
+                "🔔"
+            ),
+
+        "⚙️ Settings": create_page(
+            "pages/10_Settings.py", "Settings", "⚙️"
+        )
+    }
+
     st.sidebar.markdown("---")
     st.sidebar.markdown("### Admin Navigation")
 
-    admin_pages = {
-
-        "📊 Overview": None,
-
-        "👥 Leads": "pages/1_Leads.py",
-
-        "🏢 Clients": "pages/2_Clients.py",
-
-        nav_title(
-            "📝 Proposals",
-            pending_proposals
-        ): "pages/3_Proposals.py",
-
-        "🤖 AI Employees": "pages/4_AI_Employees.py",
-
-        nav_title(
-            "📋 Tasks",
-            open_task_count
-        ): "pages/5_Tasks.py",
-
-        "📁 Projects": "pages/11_Projects.py",
-
-        "📈 Reports": "pages/6_Reports.py",
-
-        "💳 Billing": "pages/7_Billing.py",
-
-        nav_title(
-            "💬 Project Manager Chat",
-            chat_count
-        ): "pages/12_Project_Manager_Chat.py",
-
-        nav_title(
-            "🔔 Notifications",
-            unread_notifications
-        ): "pages/9_Notifications.py",
-
-        "⚙️ Settings": "pages/10_Settings.py"
-    }
-
-    selected_page = st.sidebar.radio(
+    selected = st.sidebar.radio(
         "Navigation",
         list(admin_pages.keys()),
         label_visibility="collapsed",
         key="admin_navigation"
     )
 
-    page_path = admin_pages[selected_page]
-
-    if page_path:
-
-        open_page(page_path)
-
-    else:
+    if selected == "📊 Overview":
 
         st.title("👑 Admin Dashboard")
-
         st.caption("SEOForge AI Agency Administration")
 
         st.divider()
@@ -427,9 +418,13 @@ if role == "admin":
             "is still under development."
         )
 
+    else:
+        page = admin_pages[selected]
+        st.navigation([page], position="hidden").run()
+
 
 # ==================================================
-# PROJECT MANAGER NAVIGATION
+# PROJECT MANAGER PAGES
 # ==================================================
 
 elif role == "project_manager":
@@ -461,55 +456,70 @@ elif role == "project_manager":
 
     chat_count = get_chat_unread_count("project_manager")
 
+    manager_pages = {
+
+        "📊 Overview / My Projects": create_page(
+            "pages/13_Project_Manager_Dashboard.py",
+            "Overview / My Projects",
+            "📊"
+        ),
+
+        nav_title("📝 AI Proposal Generation", reviewed_proposals):
+            create_page(
+                "pages/3_Proposals.py",
+                "AI Proposal Generation",
+                "📝"
+            ),
+
+        nav_title("📋 Work Plans", planned_tasks):
+            create_page(
+                "pages/14_Project_Manager_Work_Plans.py",
+                "Work Plans",
+                "📋"
+            ),
+
+        nav_title("📌 Task Assignment", planned_tasks):
+            create_page(
+                "pages/15_Project_Manager_Task_Assignment.py",
+                "Task Assignment",
+                "📌"
+            ),
+
+        nav_title("🤖 AI Employee Monitoring", in_progress_count):
+            create_page(
+                "pages/16_Project_Manager_Employee_Monitoring.py",
+                "AI Employee Monitoring",
+                "🤖"
+            ),
+
+        nav_title("📦 Deliverables", pending_deliverables):
+            create_page(
+                "pages/17_Project_Manager_Deliverables.py",
+                "Deliverables",
+                "📦"
+            ),
+
+        nav_title("💬 Admin Chat", chat_count):
+            create_page(
+                "pages/12_Project_Manager_Chat.py",
+                "Admin Chat",
+                "💬"
+            )
+    }
+
     st.sidebar.markdown("---")
     st.sidebar.markdown("### Project Manager Navigation")
 
-    manager_pages = {
-
-        "📊 Overview / My Projects":
-            "pages/13_Project_Manager_Dashboard.py",
-
-        nav_title(
-            "📝 AI Proposal Generation",
-            reviewed_proposals
-        ): "pages/3_Proposals.py",
-
-        nav_title(
-            "📋 Work Plans",
-            planned_tasks
-        ): "pages/14_Project_Manager_Work_Plans.py",
-
-        nav_title(
-            "📌 Task Assignment",
-            planned_tasks
-        ): "pages/15_Project_Manager_Task_Assignment.py",
-
-        nav_title(
-            "🤖 AI Employee Monitoring",
-            in_progress_count
-        ): "pages/16_Project_Manager_Employee_Monitoring.py",
-
-        nav_title(
-            "📦 Deliverables",
-            pending_deliverables
-        ): "pages/17_Project_Manager_Deliverables.py",
-
-        nav_title(
-            "💬 Admin Chat",
-            chat_count
-        ): "pages/12_Project_Manager_Chat.py"
-    }
-
-    selected_page = st.sidebar.radio(
+    selected = st.sidebar.radio(
         "Navigation",
         list(manager_pages.keys()),
         label_visibility="collapsed",
         key="pm_navigation"
     )
 
-    page_path = manager_pages[selected_page]
+    page = manager_pages[selected]
 
-    open_page(page_path)
+    st.navigation([page], position="hidden").run()
 
 
 # ==================================================

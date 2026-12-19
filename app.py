@@ -357,25 +357,11 @@ def project_manager_overview():
 
     st.subheader("Project Workflow")
 
-    st.write(
-        "1. Generate proposals and submit them to Admin."
-    )
-
-    st.write(
-        "2. Create and manage client projects."
-    )
-
-    st.write(
-        "3. Generate work plans and assign tasks."
-    )
-
-    st.write(
-        "4. Monitor AI Employee progress."
-    )
-
-    st.write(
-        "5. Review deliverables and communicate with Admin."
-    )
+    st.write("1. Generate proposals and submit them to Admin.")
+    st.write("2. Create and manage client projects.")
+    st.write("3. Generate work plans and assign tasks.")
+    st.write("4. Monitor AI Employee progress.")
+    st.write("5. Review deliverables and communicate with Admin.")
 
 
 # ==================================================
@@ -411,6 +397,7 @@ def employee_dashboard():
 def shared_generated_leads_page():
 
     st.title("👥 Generated Leads")
+
     st.caption(
         "View leads collected by SEOForge AI Lead Generator."
     )
@@ -530,9 +517,7 @@ def shared_generated_leads_page():
             hide_index=True,
             column_config={
                 "company_name": "Company",
-                "website": st.column_config.LinkColumn(
-                    "Website"
-                ),
+                "website": st.column_config.LinkColumn("Website"),
                 "email": "Email",
                 "niche": "Business Niche",
                 "city": "Location",
@@ -541,7 +526,9 @@ def shared_generated_leads_page():
             }
         )
 
-        csv = display_df.to_csv(index=False).encode("utf-8")
+        csv = display_df.to_csv(
+            index=False
+        ).encode("utf-8")
 
         st.download_button(
             "⬇️ Download Leads CSV",
@@ -714,8 +701,6 @@ elif role == "project_manager":
             icon="📋"
         ),
 
-        # NEW: CLIENT MANAGEMENT FOR PROJECT MANAGER
-        # Uses the same Clients page as Admin.
         create_page(
             "pages/2_Clients.py",
             "Clients (Create & Manage)",
@@ -784,18 +769,33 @@ elif role == "client":
     ]
 
 
+# ==================================================
+# AGENT EMPLOYEE NAVIGATION
+# ==================================================
+
 elif role == "employee":
 
-    agent_id = str(user.get("agent_id") or "").upper()
+    agent_id = str(
+        user.get("agent_id") or ""
+    ).upper()
 
     if agent_id == "AGT-01":
 
         pages = [
+
+            # FIRST PAGE - DEFAULT DASHBOARD
             create_page(
-    "pages/12_Project_Manager_Chat.py",
-    "Chat",
-    "💬"
-)
+                "pages/18_AGT_01_Lead_Generator.py",
+                "Lead Generator",
+                "🎯"
+            ),
+
+            # SECOND PAGE - CHAT
+            create_page(
+                "pages/12_Project_Manager_Chat.py",
+                "Project Manager Chat",
+                "💬"
+            )
         ]
 
     else:
@@ -824,7 +824,7 @@ else:
 
 
 # ==================================================
-# RUN NAVIGATION ONCE
+# RUN NAVIGATION
 # ==================================================
 
 pg = st.navigation(

@@ -304,7 +304,7 @@ for conversation in conversations:
 # OPEN CONVERSATION
 # ==================================================
 
-def render_conversation_detail(conversation_id):
+def render_conversation_detail(conversation_id, tab_key):
 
     selected_conversation = next(
         (
@@ -322,7 +322,10 @@ def render_conversation_detail(conversation_id):
 
     st.divider()
 
-    if st.button("← Back to conversations", key=f"back_{conversation_id}"):
+    if st.button(
+    "← Back to conversations",
+    key=f"back_{tab_key}_{conversation_id}"
+):
         st.session_state.selected_message_conversation = None
         st.rerun()
 
@@ -374,10 +377,10 @@ def render_conversation_detail(conversation_id):
     st.divider()
 
     # Reply only inside opened conversation
-    with st.form(
-        f"reply_form_{conversation_id}",
-        clear_on_submit=True
-    ):
+   with st.form(
+    f"reply_form_{tab_key}_{conversation_id}",
+    clear_on_submit=True
+):
         reply_text = st.text_area(
             "Write your reply",
             placeholder="Type your reply here..."
@@ -437,7 +440,7 @@ def render_conversation_list(conversation_list, tab_key):
     )
 
     if matching_conversation:
-        render_conversation_detail(selected_id)
+       render_conversation_detail(selected_id, tab_key)
         return
 
     # Otherwise show only the conversation list

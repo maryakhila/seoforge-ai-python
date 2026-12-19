@@ -93,53 +93,6 @@ def get_badge_count(
 
 
 # ==================================================
-# ADMIN ↔ PROJECT MANAGER CHAT UNREAD COUNT
-# ==================================================
-
-def get_chat_unread_count(role):
-
-    if role not in ["admin", "project_manager"]:
-        return 0
-
-    read_column = (
-        "read_by_admin"
-        if role == "admin"
-        else "read_by_project_manager"
-    )
-
-    return get_badge_count(
-        "manager_chat_messages",
-        equals={read_column: False},
-        not_equals={"sender": role}
-    )
-
-
-# ==================================================
-# AGT-01 ↔ PROJECT MANAGER CHAT UNREAD COUNT
-# ==================================================
-
-def get_agt01_chat_unread_count(role):
-
-    if role == "project_manager":
-
-        return get_badge_count(
-            "agt01_pm_chat_messages",
-            equals={"read_by_project_manager": False},
-            not_equals={"sender": "project_manager"}
-        )
-
-    elif role == "employee":
-
-        return get_badge_count(
-            "agt01_pm_chat_messages",
-            equals={"read_by_agt01": False},
-            not_equals={"sender": "AGT-01"}
-        )
-
-    return 0
-
-
-# ==================================================
 # COMMON MESSAGES UNREAD COUNT
 # ==================================================
 
@@ -159,7 +112,6 @@ def get_common_unread_count(user_id):
         )
 
         participants = participant_response.data or []
-
         unread_count = 0
 
         for participant in participants:
@@ -436,7 +388,7 @@ def project_manager_overview():
     st.write("2. Create and manage client projects.")
     st.write("3. Generate work plans and assign tasks.")
     st.write("4. Monitor AI Employee progress.")
-    st.write("5. Review deliverables and communicate with Admin.")
+    st.write("5. Review deliverables and communicate through Common Messages.")
 
 
 # ==================================================
@@ -647,7 +599,6 @@ if role == "admin":
         equals={"is_read": False}
     )
 
-    chat_count = get_chat_unread_count("admin")
     common_unread = get_common_unread_count(current_user_id)
 
     pages = [
@@ -695,7 +646,6 @@ if role == "admin":
             "💬"
         ),
 
-       
         create_page(
             "pages/9_Notifications.py",
             nav_title("Notifications", unread_notifications),
@@ -737,8 +687,6 @@ elif role == "project_manager":
         equals={"status": "Pending"}
     )
 
-    admin_chat_count = get_chat_unread_count("project_manager")
-    agt01_chat_count = get_agt01_chat_unread_count("project_manager")
     common_unread = get_common_unread_count(current_user_id)
 
     pages = [
@@ -796,14 +744,6 @@ elif role == "project_manager":
             "pages/20_Common_Messages.py",
             nav_title("Messages", common_unread),
             "💬"
-        ),
-
-       
-
-        create_page(
-            "pages/19_AGT_01_Project_Manager_Chat.py",
-            nav_title("AGT-01 Chat", agt01_chat_count),
-            "🤖"
         )
     ]
 
@@ -847,8 +787,6 @@ elif role == "employee":
 
     if agent_id == "AGT-01":
 
-        agt01_chat_count = get_agt01_chat_unread_count("employee")
-
         pages = [
 
             create_page(
@@ -860,12 +798,6 @@ elif role == "employee":
             create_page(
                 "pages/20_Common_Messages.py",
                 nav_title("Messages", common_unread),
-                "💬"
-            ),
-
-            create_page(
-                "pages/19_AGT_01_Project_Manager_Chat.py",
-                nav_title("Project Manager Chat", agt01_chat_count),
                 "💬"
             )
         ]

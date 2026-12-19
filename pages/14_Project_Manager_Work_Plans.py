@@ -25,7 +25,7 @@ st.caption("Generate, review, edit and assign tasks to AI Employees.")
 
 
 # ==================================================
-# AI EMPLOYEES
+# AI EMPLOYEE DETAILS
 # ==================================================
 
 AGENT_NAMES = {
@@ -51,7 +51,7 @@ PRIORITIES = ["Low", "Medium", "High", "Urgent"]
 
 
 # ==================================================
-# SUPABASE
+# SUPABASE CONNECTION
 # ==================================================
 
 supabase = get_supabase_client()
@@ -82,7 +82,7 @@ for key, value in DEFAULT_STATE.items():
 
 
 # ==================================================
-# HELPER FUNCTIONS
+# HELPER: EXTRACT JSON
 # ==================================================
 
 def extract_json(response):
@@ -91,7 +91,7 @@ def extract_json(response):
         return response
 
     if not isinstance(response, str):
-        raise ValueError("Invalid Gemini response.")
+        raise ValueError("Gemini returned an invalid response.")
 
     cleaned = response.strip()
 
@@ -108,46 +108,145 @@ def extract_json(response):
     end = cleaned.rfind("}")
 
     if start == -1 or end == -1:
-        raise ValueError("Gemini did not return valid JSON.")
+        raise ValueError("Gemini response does not contain valid JSON.")
 
     return json.loads(cleaned[start:end + 1])
 
 
+# ==================================================
+# HELPER: RECOMMEND EMPLOYEE BASED ON TASK
+# ==================================================
+
+def recommend_agent_for_task(task):
+
+    text = (
+        str(task.get("title", "")) + " " +
+        str(task.get("description", ""))
+    ).lower()
+
+    rules = [
+        (
+            "AGT-05",
+            [
+                "technical seo", "crawl", "indexing", "indexation",
+                "robots.txt", "sitemap", "canonical", "schema markup",
+                "core web vitals", "page speed", "broken link",
+                "404 error", "redirect", "site audit", "website audit",
+                "https", "structured data"
+            ]
+        ),
+        (
+            "AGT-07",
+            [
+                "backlink", "link building", "outreach",
+                "digital pr", "guest post", "guest posting",
+                "link prospect", "publisher", "domain authority"
+            ]
+        ),
+        (
+            "AGT-08",
+            [
+                "local seo", "google business profile",
+                "google maps", "local citation", "local ranking",
+                "geo", "generative engine", "aeo",
+                "answer engine", "ai search", "chatgpt visibility"
+            ]
+        ),
+        (
+            "AGT-06",
+            [
+                "content writing", "blog writing", "blog post",
+                "article writing", "content strategy",
+                "content calendar", "copywriting", "landing page content",
+                "product description", "meta description",
+                "keyword research", "content optimization"
+            ]
+        ),
+        (
+            "AGT-03",
+            [
+                "website development", "web development",
+                "website design", "web design", "frontend",
+                "backend", "landing page development",
+                "website redesign", "website migration",
+                "wordpress development", "website changes"
+            ]
+        ),
+        (
+            "AGT-01",
+            [
+                "lead generation", "find leads", "prospect research",
+                "lead list", "business leads", "potential clients",
+                "prospecting", "contact discovery"
+            ]
+        ),
+        (
+            "AGT-04",
+            [
+                "seo strategy", "seo planning", "seo coordination",
+                "seo roadmap", "competitor analysis",
+                "seo performance", "ranking analysis",
+                "seo reporting", "seo campaign"
+            ]
+        ),
+    ]
+
+    for agent_id, keywords in rules:
+        if agent_id in AVAILABLE_AGENTS:
+            if any(keyword in text for keyword in keywords):
+                return agent_id
+
+    return None
+
+
+# ==================================================
+# HELPER: VALIDATE TASKS
+# ==================================================
+
 def validate_tasks(tasks):
 
     if not isinstance(tasks, list) or not tasks:
-        raise ValueError("No tasks found in work plan.")
+        raise ValueError("No tasks were generated.")
 
     task_ids = set()
 
     for index, task in enumerate(tasks):
 
         if not isinstance(task, dict):
-            raise ValueError(f"Invalid task at row {index + 1}.")
+            raise ValueError(f"Task {index + 1} is invalid.")
 
         task_id = str(
-            task.get("task_id") or f"TASK-{index + 1}"
+            task.get("task_id") or f"TASK-{index + 1:03d}"
         ).strip()
 
         title = str(task.get("title", "")).strip()
         description = str(task.get("description", "")).strip()
-        agent_id = str(task.get("agent_id", "")).strip()
 
         if not title:
             raise ValueError(f"{task_id}: Task title is missing.")
 
         if not description:
-            raise ValueError(f"{task_id}: Description is missing.")
-
-        if agent_id not in AVAILABLE_AGENTS:
-            raise ValueError(
-                f"{task_id}: Please select a valid AI Employee."
-            )
+            raise ValueError(f"{task_id}: Task description is missing.")
 
         if task_id in task_ids:
             raise ValueError(f"Duplicate task ID: {task_id}")
 
         task_ids.add(task_id)
+
+        agent_id = str(task.get("agent_id", "")).strip()
+
+        # If Gemini assigned AGT-01 to a task belonging
+        # clearly to another specialist, correct it.
+        recommended_agent = recommend_agent_for_task(task)
+
+        if recommended_agent:
+            agent_id = recommended_agent
+
+        if agent_id not in AVAILABLE_AGENTS:
+            agent_id = recommended_agent or "AGT-04"
+
+        if agent_id not in AVAILABLE_AGENTS:
+            agent_id = list(AVAILABLE_AGENTS.keys())[0]
 
         priority = str(task.get("priority", "Medium")).title()
 
@@ -186,9 +285,18 @@ def validate_tasks(tasks):
     return tasks
 
 
-def generate_work_plan(client_name, website, objective, deadline):
+# ==================================================
+# HELPER: GENERATE WORK PLAN
+# ==================================================
 
-    employee_list = "\n".join(
+def generate_work_plan(
+    client_name,
+    website,
+    objective,
+    deadline
+):
+
+    employee_information = "\n".join(
         [
             f"{agent_id}: {name}"
             for agent_id, name in AVAILABLE_AGENTS.items()
@@ -200,34 +308,61 @@ You are an expert SEO Project Manager.
 
 Create a detailed SEO work plan for this client.
 
-Client: {client_name}
-Website: {website}
-Objective: {objective}
-Deadline: {deadline}
+CLIENT:
+{client_name}
 
-Available AI Employees:
-{employee_list}
+WEBSITE:
+{website}
 
-Instructions:
-1. Assign every task to one suitable AI Employee.
-2. Use only the employee IDs listed above.
-3. Never use AGT-02.
-4. Give each task a unique task_id.
-5. Use Low, Medium, High or Urgent priority.
-6. Include dependencies where necessary.
-7. Make tasks practical and actionable.
-8. Return valid JSON only, without Markdown.
+OBJECTIVE:
+{objective}
 
-JSON format:
+DEADLINE:
+{deadline}
+
+AVAILABLE AI EMPLOYEES:
+{employee_information}
+
+EMPLOYEE RESPONSIBILITIES:
+
+AGT-01: Lead generation and prospect research.
+AGT-03: Website development and website design.
+AGT-04: SEO strategy, planning and coordination.
+AGT-05: Technical SEO, crawling, indexing and website audits.
+AGT-06: Keyword research, content strategy and content writing.
+AGT-07: Backlinks, outreach and digital PR.
+AGT-08: AEO, GEO, AI search and local SEO.
+
+IMPORTANT ASSIGNMENT RULES:
+
+1. Assign every task to the employee responsible for that work.
+2. Do not assign all tasks to AGT-01.
+3. Do not use AGT-02.
+4. Use only the available employee IDs.
+5. Technical SEO tasks must go to AGT-05.
+6. Content writing tasks must go to AGT-06.
+7. Backlink and outreach tasks must go to AGT-07.
+8. Local SEO and AI search tasks must go to AGT-08.
+9. Website development tasks must go to AGT-03.
+10. SEO strategy and coordination tasks must go to AGT-04.
+11. Lead generation tasks must go to AGT-01.
+12. Use Low, Medium, High or Urgent priorities.
+13. Give every task a unique task_id.
+14. Include dependencies only when necessary.
+15. Do not assign tasks randomly.
+
+Return valid JSON only. No Markdown fences.
+
+Required JSON format:
 
 {{
     "project_summary": "SEO project summary",
     "tasks": [
         {{
-            "task_id": "TASK-01",
-            "agent_id": "AGT-04",
-            "title": "SEO Audit",
-            "description": "Perform a complete SEO audit.",
+            "task_id": "T001",
+            "agent_id": "AGT-05",
+            "title": "Technical SEO Audit",
+            "description": "Perform a technical SEO audit.",
             "priority": "High",
             "depends_on": []
         }}
@@ -239,12 +374,16 @@ JSON format:
     result = extract_json(response)
 
     if "tasks" not in result:
-        raise ValueError("Gemini response has no tasks.")
+        raise ValueError("Gemini response does not contain tasks.")
 
     result["tasks"] = validate_tasks(result["tasks"])
 
     return result
 
+
+# ==================================================
+# HELPER: CONVERT EDITOR DATA
+# ==================================================
 
 def editor_records(data):
 
@@ -262,7 +401,7 @@ st.subheader("1. Select Client")
 
 try:
 
-    response = (
+    clients_response = (
         supabase
         .table("clients")
         .select("id, company_name, website")
@@ -270,7 +409,7 @@ try:
         .execute()
     )
 
-    clients = response.data or []
+    clients = clients_response.data or []
 
 except Exception as error:
 
@@ -279,7 +418,7 @@ except Exception as error:
 
 
 if not clients:
-    st.warning("Please add a client before creating a work plan.")
+    st.warning("Please add a client before generating a work plan.")
     st.stop()
 
 
@@ -291,12 +430,12 @@ client_options = {
     for client in clients
 }
 
-selected_label = st.selectbox(
+selected_client_label = st.selectbox(
     "Choose Client",
     list(client_options.keys())
 )
 
-selected_client = client_options[selected_label]
+selected_client = client_options[selected_client_label]
 
 client_id = str(selected_client["id"])
 client_name = selected_client.get("company_name", "")
@@ -326,7 +465,7 @@ deadline = st.date_input(
 
 
 # ==================================================
-# GENERATE PLAN
+# GENERATE WORK PLAN
 # ==================================================
 
 st.subheader("3. Generate AI Work Plan")
@@ -347,19 +486,28 @@ if st.button(
 
     else:
 
-        with st.spinner("Gemini is generating the work plan..."):
+        with st.spinner("Gemini is generating the SEO work plan..."):
 
             try:
 
                 plan = generate_work_plan(
-                    client_name,
-                    website,
-                    objective,
-                    str(deadline)
+                    client_name=client_name,
+                    website=website,
+                    objective=objective,
+                    deadline=str(deadline)
                 )
 
+                # Save all client and project information
+                # directly inside the generated plan.
+
                 plan_id = str(uuid.uuid4())
+
                 plan["_work_plan_id"] = plan_id
+                plan["_client_id"] = client_id
+                plan["_client_name"] = client_name
+                plan["_website"] = website
+                plan["_objective"] = objective
+                plan["_deadline"] = str(deadline)
 
                 st.session_state.generated_work_plan = plan
                 st.session_state.work_plan_id = plan_id
@@ -374,11 +522,11 @@ if st.button(
 
             except Exception as error:
 
-                st.error(f"Generation failed: {error}")
+                st.error(f"Work plan generation failed: {error}")
 
 
 # ==================================================
-# REVIEW WORK PLAN
+# REVIEW AND EDIT WORK PLAN
 # ==================================================
 
 plan = st.session_state.generated_work_plan
@@ -386,27 +534,42 @@ plan = st.session_state.generated_work_plan
 if plan:
 
     st.divider()
+
     st.subheader("4. Review and Edit Work Plan")
 
-    st.write(
-        f"**Client:** {st.session_state.work_plan_client_name}"
+    # Read details from saved plan first, then session state.
+
+    display_client = (
+        plan.get("_client_name")
+        or st.session_state.work_plan_client_name
+        or ""
     )
 
-    st.write(
-        f"**Website:** {st.session_state.work_plan_website or 'Not provided'}"
+    display_website = (
+        plan.get("_website")
+        or st.session_state.work_plan_website
+        or ""
     )
 
-    st.write(
-        f"**Deadline:** {st.session_state.work_plan_deadline}"
+    display_deadline = (
+        plan.get("_deadline")
+        or st.session_state.work_plan_deadline
+        or ""
     )
 
+    st.write(f"**Client:** {display_client}")
+    st.write(f"**Website:** {display_website or 'Not provided'}")
+    st.write(f"**Deadline:** {display_deadline or 'Not provided'}")
+
     st.write(
-        f"**Summary:** {plan.get('project_summary', '')}"
+        f"**Project Summary:** "
+        f"{plan.get('project_summary', 'SEO Work Plan')}"
     )
 
     tasks = plan.get("tasks", [])
 
-    # Prepare rows with both employee ID and employee name.
+    # Prepare employee ID and task information for editor.
+
     editor_rows = []
 
     for task in tasks:
@@ -457,31 +620,37 @@ if plan:
         key="work_plan_editor"
     )
 
-    # Show the assigned employee name for each edited task.
+    # Display employee names beside their IDs.
+
     st.markdown("### Assigned AI Employees")
 
-    display_rows = editor_records(edited_rows)
+    current_editor_rows = editor_records(edited_rows)
 
-    for index, row in enumerate(display_rows):
+    for index, row in enumerate(current_editor_rows):
 
         selected_agent = row.get("employee_id", "")
+
         employee_name = AVAILABLE_AGENTS.get(
             selected_agent,
             "Please select an employee"
         )
 
+        task_label = (
+            row.get("task_id")
+            or f"TASK-NEW-{index + 1:03d}"
+        )
+
         st.write(
-            f"**{row.get('task_id') or f'TASK-NEW-{index + 1}'}** "
-            f"→ `{selected_agent}` — {employee_name}"
+            f"**{task_label}** → `{selected_agent}` — {employee_name}"
         )
 
     st.caption(
-        "Employee ID dropdown change cheythal athinte employee name "
-        "ivide automatic aayi update aakum."
+        "Employee ID dropdown-il change cheythal "
+        "assigned employee name ivide update aakum."
     )
 
     # ==================================================
-    # SAVE REVIEWED TASKS
+    # SAVE REVIEW CHANGES
     # ==================================================
 
     st.divider()
@@ -505,7 +674,8 @@ if plan:
             for index, row in enumerate(records):
 
                 task_id = str(
-                    row.get("task_id") or f"TASK-NEW-{index + 1}"
+                    row.get("task_id")
+                    or f"TASK-NEW-{index + 1:03d}"
                 ).strip()
 
                 old_task = original_tasks.get(task_id, {})
@@ -536,6 +706,7 @@ if plan:
     # ==================================================
 
     st.divider()
+
     st.subheader("5. Assign Tasks to AI Employees")
 
     if st.session_state.work_plan_assigned:
@@ -545,8 +716,7 @@ if plan:
     else:
 
         st.info(
-            "After reviewing and saving your changes, click "
-            "Assign All Tasks."
+            "Review the tasks and assigned employees before assigning."
         )
 
         if st.button(
@@ -564,12 +734,13 @@ if plan:
                 )
 
                 current_client_id = (
-                    st.session_state.work_plan_client_id
+                    current_plan.get("_client_id")
+                    or st.session_state.work_plan_client_id
                 )
 
                 work_plan_id = (
-                    st.session_state.work_plan_id
-                    or current_plan.get("_work_plan_id")
+                    current_plan.get("_work_plan_id")
+                    or st.session_state.work_plan_id
                 )
 
                 if not current_client_id:
@@ -579,6 +750,7 @@ if plan:
                     raise ValueError("Work plan ID is missing.")
 
                 # Create stable database task IDs.
+
                 task_id_map = {}
 
                 for task in current_tasks:
@@ -597,13 +769,12 @@ if plan:
                 for task in current_tasks:
 
                     original_id = str(task["task_id"])
+                    agent_id = task["agent_id"]
 
                     dependencies = [
                         task_id_map[item]
                         for item in task.get("depends_on", [])
                     ]
-
-                    agent_id = task["agent_id"]
 
                     rows_to_insert.append({
                         "task_id": task_id_map[original_id],
@@ -615,17 +786,17 @@ if plan:
                         "input_payload": {
                             "work_plan_id": work_plan_id,
                             "original_task_id": original_id,
-                            "client_name": (
-                                st.session_state.work_plan_client_name
+                            "client_name": current_plan.get(
+                                "_client_name", ""
                             ),
-                            "website": (
-                                st.session_state.work_plan_website
+                            "website": current_plan.get(
+                                "_website", ""
                             ),
-                            "objective": (
-                                st.session_state.work_plan_objective
+                            "objective": current_plan.get(
+                                "_objective", ""
                             ),
-                            "deadline": (
-                                st.session_state.work_plan_deadline
+                            "deadline": current_plan.get(
+                                "_deadline", ""
                             ),
                             "assigned_employee_name": (
                                 AVAILABLE_AGENTS[agent_id]
@@ -636,7 +807,8 @@ if plan:
                         "depends_on": dependencies
                     })
 
-                # Check for previously inserted tasks.
+                # Check for existing task IDs.
+
                 existing_response = (
                     supabase
                     .table("agent_tasks")
@@ -661,7 +833,8 @@ if plan:
                 if not new_rows:
 
                     st.warning(
-                        "These tasks already exist in Supabase."
+                        "These tasks already exist in Supabase. "
+                        "No duplicate tasks were inserted."
                     )
 
                 else:
@@ -678,7 +851,6 @@ if plan:
                     )
 
                     if inserted_count != len(new_rows):
-
                         raise ValueError(
                             "Could not verify that all tasks were inserted."
                         )
@@ -691,7 +863,8 @@ if plan:
 
                     st.info(
                         "Tasks are saved in Supabase with Planned status. "
-                        "Automatic AI task execution is not yet connected."
+                        "Automatic AI task execution still needs a "
+                        "separate task execution worker."
                     )
 
             except Exception as error:
@@ -700,10 +873,11 @@ if plan:
 
 
 # ==================================================
-# RECENT TASKS
+# RECENTLY ASSIGNED TASKS
 # ==================================================
 
 st.divider()
+
 st.subheader("6. Recently Assigned Tasks")
 
 try:
@@ -730,14 +904,15 @@ try:
         for task in recent_tasks:
 
             agent_id = task.get("agent_id", "")
+
             employee_name = AVAILABLE_AGENTS.get(
                 agent_id,
                 AGENT_NAMES.get(agent_id, "Unknown Employee")
             )
 
             with st.expander(
-                f"{task.get('title', 'Untitled')} — "
-                f"{task.get('status', 'Unknown')}"
+                f"{task.get('title', 'Untitled Task')} "
+                f"— {task.get('status', 'Unknown')}"
             ):
 
                 st.write(f"**Employee ID:** {agent_id}")

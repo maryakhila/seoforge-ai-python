@@ -1,9 +1,13 @@
-
 import streamlit as st
+import uuid
 from datetime import date
 
 from services.supabase_service import get_supabase_client
-from services.orchestrator import create_work_plan
+from services.orchestrator import (
+    create_work_plan,
+    AGENT_RESPONSIBILITIES,
+    VALID_PRIORITIES
+)
 
 
 st.set_page_config(
@@ -13,25 +17,71 @@ st.set_page_config(
 )
 
 
-st.title("📋 Project Manager Work Plans")
+st.title("📋 Work Plans & Task Assignment")
 
 st.caption(
-    "Generate and monitor AI Employee work plans."
+    "Generate, review, edit and assign AI Employee tasks."
 )
 
 
+# ==================================================
 # DATABASE CONNECTION
+# ==================================================
 
 supabase = get_supabase_client()
 
-
 if supabase is None:
-
     st.error("Supabase connection is not configured.")
     st.stop()
 
 
+# ==================================================
+# SESSION STATE
+# ==================================================
+
+if "generated_work_plan" not in st.session_state:
+    st.session_state.generated_work_plan = None
+
+if "work_plan_client_id" not in st.session_state:
+    st.session_state.work_plan_client_id = None
+
+if "work_plan_client_name" not in st.session_state:
+    st.session_state.work_plan_client_name = None
+
+if "work_plan_website" not in st.session_state:
+    st.session_state.work_plan_website = None
+
+if "work_plan_objective" not in st.session_state:
+    st.session_state.work_plan_objective = None
+
+if "work_plan_deadline" not in st.session_state:
+    st.session_state.work_plan_deadline = None
+
+if "work_plan_id" not in st.session_state:
+    st.session_state.work_plan_id = None
+
+if "work_plan_assigned" not in st.session_state:
+    st.session_state.work_plan_assigned = False
+
+
+# ==================================================
+# EMPLOYEE NAMES
+# ==================================================
+
+AGENT_NAMES = {
+    "AGT-01": "Lead Generator Agent",
+    "AGT-03": "Agency Web Developer Agent",
+    "AGT-04": "SEO Specialist / Coordinator Agent",
+    "AGT-05": "Technical SEO Agent",
+    "AGT-06": "SEO Content Strategist & Writer Agent",
+    "AGT-07": "Link Building & Digital PR Agent",
+    "AGT-08": "AI Search (AEO/GEO) & Local SEO Agent"
+}
+
+
+# ==================================================
 # LOAD CLIENTS
+# ==================================================
 
 def get_clients():
 
@@ -45,24 +95,225 @@ def get_clients():
 
         return result.data or []
 
-    except Exception as e:
-
-        st.error(f"Could not load clients: {e}")
+    except Exception as error:
+        st.error(f"Could not load clients: {error}")
         return []
 
 
 clients = get_clients()
 
 
+# ==================================================
+# HELPER: VALIDATE EDITED TASKS
+# ==================================================
+
+def validate_tasks(tasks):
+
+    if not tasks:
+        return "There are no tasks in this work plan."
+
+    task_ids = set()
+
+    for task in tasks:
+
+        task_id = str(task.get("task_id", "")).strip()
+
+        if not task_id or task_id in task_ids:
+            return "Task IDs must be unique and cannot be empty."
+
+        task_ids.add(task_id)
+
+        if not str(task.get("title", "")).strip():
+            return f"{task_id}: Task title is required."
+
+        if not str(task.get("description", "")).strip():
+            return f"{task_id}: Task description is required."
+
+        if task.get("owner") not in AGENT_RESPONSIBILITIES:
+            return f"{task_id}: Select a valid AI Employee."
+
+        if task.get("priority") not in VALID_PRIORITIES:
+            return f"{task_id}: Invalid priority."
+
+        dependencies = task.get("depends_on", [])
+
+        if not isinstance(dependencies, list):
+            return f"{task_id}: Invalid dependencies."
+
+        if task_id in dependencies:
+            return f"{task_id}: A task cannot depend on itself."
+
+    for task in tasks:
+
+        for dependency in task.get("depends_on", []):
+
+            if dependency not in task_ids:
+                return (
+                    f"{task['task_id']}: "
+                    f"Unknown dependency {dependency}."
+                )
+
+    # Circular dependency validation.
+    dependency_map = {
+        task["task_id"]: task.get("depends_on", [])
+        for task in tasks
+    }
+
+    visited = set()
+    active = set()
+
+    def visit(task_id):
+
+        if task_id in active:
+            raise ValueError("Circular dependencies detected.")
+
+        if task_id in visited:
+            return
+
+        active.add(task_id)
+
+        for dependency in dependency_map[task_id]:
+            visit(dependency)
+
+        active.remove(task_id)
+        visited.add(task_id)
+
+    try:
+        for task_id in dependency_map:
+            visit(task_id)
+
+    except ValueError as error:
+        return str(error)
+
+    return None
+
+
+# ==================================================
+# SAVE ALL APPROVED TASKS
+# ==================================================
+
+def assign_all_tasks():
+
+    plan = st.session_state.generated_work_plan
+
+    if not isinstance(plan, dict):
+        raise ValueError("No generated work plan found.")
+
+    tasks = plan.get("tasks", [])
+
+    validation_error = validate_tasks(tasks)
+
+    if validation_error:
+        raise ValueError(validation_error)
+
+    client_id = st.session_state.work_plan_client_id
+
+    if not client_id:
+        raise ValueError("Client ID is missing.")
+
+    work_plan_id = st.session_state.work_plan_id
+
+    if not work_plan_id:
+        raise ValueError("Work plan ID is missing.")
+
+    # Stable database IDs prevent duplicate IDs on retry.
+    task_id_map = {}
+
+    for task in tasks:
+
+        original_id = task["task_id"]
+
+        task_id_map[original_id] = str(
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"SEOForge:{work_plan_id}:{original_id}"
+            )
+        )
+
+    rows = []
+
+    for task in tasks:
+
+        database_task_id = task_id_map[task["task_id"]]
+
+        database_dependencies = [
+            task_id_map[dependency]
+            for dependency in task.get("depends_on", [])
+        ]
+
+        rows.append({
+
+            "task_id": database_task_id,
+
+            "client_id": str(client_id),
+
+            "agent_id": task["owner"],
+
+            "task_type": "SEO project task",
+
+            "title": task["title"],
+
+            "description": task["description"],
+
+            "input_payload": {
+                "work_plan_id": work_plan_id,
+                "original_task_id": task["task_id"],
+                "client": st.session_state.work_plan_client_name,
+                "website": st.session_state.work_plan_website,
+                "objective": st.session_state.work_plan_objective,
+                "deadline": st.session_state.work_plan_deadline,
+                "project_summary": plan.get("project_summary", "")
+            },
+
+            "priority": task["priority"],
+
+            "status": "Planned",
+
+            "depends_on": database_dependencies
+        })
+
+    # Check for existing task IDs before inserting.
+    existing = (
+        supabase.table("agent_tasks")
+        .select("task_id")
+        .in_("task_id", list(task_id_map.values()))
+        .execute()
+    )
+
+    if existing.data:
+        raise ValueError(
+            "Some tasks from this work plan have already been assigned. "
+            "Duplicate assignment was prevented."
+        )
+
+    # One batch insert after approval.
+    result = (
+        supabase.table("agent_tasks")
+        .insert(rows)
+        .execute()
+    )
+
+    if not result.data or len(result.data) != len(rows):
+        raise RuntimeError(
+            "Could not confirm that all tasks were saved."
+        )
+
+    return len(result.data)
+
+
+# ==================================================
 # TABS
+# ==================================================
 
 tab1, tab2 = st.tabs([
-    "Generate Work Plan",
-    "Saved Work Plans"
+    "Generate & Review Work Plan",
+    "Saved Tasks"
 ])
 
 
-# GENERATE WORK PLAN
+# ==================================================
+# TAB 1 - GENERATE WORK PLAN
+# ==================================================
 
 with tab1:
 
@@ -71,14 +322,17 @@ with tab1:
     if not clients:
 
         st.warning(
-            "No clients found. Add a client from the Admin dashboard first."
+            "No clients found. Add a client from Admin dashboard first."
         )
 
     else:
 
         client_options = {
-            f"{c.get('company_name', 'Unnamed Client')} ({c.get('id')})": c
-            for c in clients
+            (
+                f"{client.get('company_name', 'Unnamed Client')} "
+                f"({client.get('id')})"
+            ): client
+            for client in clients
         }
 
         selected_client_name = st.selectbox(
@@ -95,7 +349,11 @@ with tab1:
 
         objective = st.text_area(
             "Project Objective",
-            placeholder="Example: Improve organic traffic and increase keyword rankings."
+            placeholder=(
+                "Example: Improve organic traffic, "
+                "technical SEO and local search visibility."
+            ),
+            height=120
         )
 
         deadline = st.date_input(
@@ -103,15 +361,13 @@ with tab1:
             value=date.today()
         )
 
-        generate_button = st.button(
-            "Generate Work Plan",
+        if st.button(
+            "✨ Generate Work Plan",
             type="primary",
             use_container_width=True
-        )
+        ):
 
-        if generate_button:
-
-            if not website or not objective:
+            if not website.strip() or not objective.strip():
 
                 st.error(
                     "Please enter the website and project objective."
@@ -120,7 +376,7 @@ with tab1:
             else:
 
                 with st.spinner(
-                    "Gemini is preparing the work plan..."
+                    "Gemini is preparing your work plan..."
                 ):
 
                     try:
@@ -132,100 +388,366 @@ with tab1:
                             deadline=str(deadline)
                         )
 
-                        if plan:
+                        st.session_state.generated_work_plan = plan
 
-                            st.session_state["generated_work_plan"] = plan
-                            st.session_state["work_plan_client_id"] = str(
-                                selected_client.get("id")
-                            )
-
-                            st.success(
-                                "Work plan generated and submitted for monitoring!"
-                            )
-
-                        else:
-
-                            st.error(
-                                "Work plan generation failed."
-                            )
-
-                    except Exception as e:
-
-                        st.error(
-                            f"Work plan generation error: {e}"
+                        st.session_state.work_plan_client_id = str(
+                            selected_client.get("id")
                         )
 
+                        st.session_state.work_plan_client_name = (
+                            selected_client.get("company_name")
+                        )
 
-    # DISPLAY GENERATED PLAN
+                        st.session_state.work_plan_website = website
 
-    if "generated_work_plan" in st.session_state:
+                        st.session_state.work_plan_objective = objective
+
+                        st.session_state.work_plan_deadline = str(deadline)
+
+                        st.session_state.work_plan_id = str(uuid.uuid4())
+
+                        st.session_state.work_plan_assigned = False
+
+                        st.success(
+                            "Work plan generated! Review and edit every task below."
+                        )
+
+                    except Exception as error:
+
+                        st.error(
+                            f"Work plan generation failed: {error}"
+                        )
+
+    # ==================================================
+    # GENERATED PLAN REVIEW
+    # ==================================================
+
+    plan = st.session_state.generated_work_plan
+
+    if isinstance(plan, dict):
 
         st.divider()
 
-        st.subheader("Generated Work Plan")
+        st.header("Generated Work Plan")
 
-        plan = st.session_state["generated_work_plan"]
+        st.write(
+            f"**Client:** {st.session_state.work_plan_client_name}"
+        )
 
-        if isinstance(plan, dict):
+        st.write(
+            f"**Website:** {st.session_state.work_plan_website}"
+        )
 
-            tasks = plan.get("tasks", [])
+        st.write(
+            f"**Deadline:** {st.session_state.work_plan_deadline}"
+        )
 
-            if tasks:
+        st.text_area(
+            "Project Summary",
+            value=plan.get("project_summary", ""),
+            disabled=True,
+            key="work_plan_summary"
+        )
 
-                for index, task in enumerate(tasks, start=1):
+        tasks = plan.get("tasks", [])
 
-                    with st.expander(
-                        f"Task {index}: {task.get('title', 'Untitled')}",
-                        expanded=False
+        # Group tasks by employee.
+        for agent_id in AGENT_RESPONSIBILITIES:
+
+            agent_tasks = [
+                task for task in tasks
+                if task.get("owner") == agent_id
+            ]
+
+            if not agent_tasks:
+                continue
+
+            st.divider()
+
+            st.subheader(
+                f"{agent_id} - {AGENT_NAMES[agent_id]}"
+            )
+
+            st.caption(
+                f"{len(agent_tasks)} assigned tasks"
+            )
+
+            for task in list(agent_tasks):
+
+                task_id = task["task_id"]
+
+                with st.expander(
+                    f"{task_id} - {task.get('title', 'Untitled')}",
+                    expanded=False
+                ):
+
+                    with st.form(
+                        key=f"edit_task_{st.session_state.work_plan_id}_{task_id}"
                     ):
 
-                        st.write(
-                            "**Agent:**",
-                            task.get("agent_id", "Not assigned")
+                        title = st.text_input(
+                            "Task Title",
+                            value=task.get("title", "")
                         )
 
-                        st.write(
-                            "**Description:**",
-                            task.get("description", "")
+                        description = st.text_area(
+                            "Task Description",
+                            value=task.get("description", ""),
+                            height=120
                         )
 
-                        st.write(
-                            "**Priority:**",
-                            task.get("priority", "Normal")
+                        employee_options = list(
+                            AGENT_RESPONSIBILITIES.keys()
                         )
 
-                        st.write(
-                            "**Status:**",
-                            task.get("status", "Planned")
+                        employee = st.selectbox(
+                            "Assigned AI Employee",
+                            employee_options,
+                            index=employee_options.index(task["owner"]),
+                            format_func=lambda value: (
+                                f"{value} - {AGENT_NAMES[value]}"
+                            )
                         )
 
-            else:
+                        priority = st.selectbox(
+                            "Priority",
+                            VALID_PRIORITIES,
+                            index=VALID_PRIORITIES.index(
+                                task.get("priority", "Medium")
+                            )
+                        )
 
-                st.json(plan)
+                        dependency_options = [
+                            item["task_id"]
+                            for item in tasks
+                            if item["task_id"] != task_id
+                        ]
 
-        elif isinstance(plan, list):
+                        dependencies = st.multiselect(
+                            "Depends On",
+                            dependency_options,
+                            default=[
+                                item for item in task.get("depends_on", [])
+                                if item in dependency_options
+                            ]
+                        )
 
-            for index, task in enumerate(plan, start=1):
+                        save_task = st.form_submit_button(
+                            "Save Task Changes",
+                            use_container_width=True
+                        )
 
-                st.write(f"Task {index}")
+                        if save_task:
 
-                st.json(task)
+                            task["title"] = title.strip()
+
+                            task["description"] = description.strip()
+
+                            task["owner"] = employee
+
+                            task["priority"] = priority
+
+                            task["depends_on"] = dependencies
+
+                            st.session_state.generated_work_plan = plan
+
+                            st.success("Task updated successfully.")
+
+                            st.rerun()
+
+                    if st.button(
+                        "🗑️ Delete Task",
+                        key=f"delete_{st.session_state.work_plan_id}_{task_id}"
+                    ):
+
+                        plan["tasks"] = [
+                            item for item in plan["tasks"]
+                            if item["task_id"] != task_id
+                        ]
+
+                        # Remove deleted task from dependencies.
+                        for item in plan["tasks"]:
+                            item["depends_on"] = [
+                                dependency
+                                for dependency in item.get("depends_on", [])
+                                if dependency != task_id
+                            ]
+
+                        st.session_state.generated_work_plan = plan
+
+                        st.rerun()
+
+        # ==================================================
+        # ADD NEW TASK
+        # ==================================================
+
+        st.divider()
+
+        st.subheader("➕ Add New Task")
+
+        with st.form("add_new_work_plan_task"):
+
+            new_title = st.text_input("New Task Title")
+
+            new_description = st.text_area(
+                "New Task Description"
+            )
+
+            new_agent = st.selectbox(
+                "Assign To",
+                list(AGENT_RESPONSIBILITIES.keys()),
+                format_func=lambda value: (
+                    f"{value} - {AGENT_NAMES[value]}"
+                )
+            )
+
+            new_priority = st.selectbox(
+                "New Task Priority",
+                VALID_PRIORITIES,
+                index=1
+            )
+
+            add_task = st.form_submit_button(
+                "Add Task",
+                use_container_width=True
+            )
+
+            if add_task:
+
+                if not new_title.strip() or not new_description.strip():
+
+                    st.error(
+                        "Enter both task title and description."
+                    )
+
+                else:
+
+                    existing_numbers = []
+
+                    for item in tasks:
+                        match = __import__("re").search(
+                            r"(\d+)$",
+                            item.get("task_id", "")
+                        )
+
+                        if match:
+                            existing_numbers.append(
+                                int(match.group(1))
+                            )
+
+                    next_number = (
+                        max(existing_numbers, default=0) + 1
+                    )
+
+                    new_task = {
+                        "task_id": f"T{next_number:03d}",
+                        "title": new_title.strip(),
+                        "description": new_description.strip(),
+                        "owner": new_agent,
+                        "priority": new_priority,
+                        "depends_on": [],
+                        "status": "Planned"
+                    }
+
+                    plan["tasks"].append(new_task)
+
+                    st.session_state.generated_work_plan = plan
+
+                    st.success("New task added.")
+
+                    st.rerun()
+
+        # ==================================================
+        # FINAL REVIEW AND ASSIGNMENT
+        # ==================================================
+
+        st.divider()
+
+        st.header("Final Review & Assignment")
+
+        tasks = plan.get("tasks", [])
+
+        st.metric("Total Tasks", len(tasks))
+
+        agent_counts = {}
+
+        for task in tasks:
+
+            agent_id = task["owner"]
+
+            agent_counts[agent_id] = (
+                agent_counts.get(agent_id, 0) + 1
+            )
+
+        st.write("**Employee Assignment Summary**")
+
+        for agent_id, count in agent_counts.items():
+
+            st.write(
+                f"- {agent_id} - {AGENT_NAMES[agent_id]}: {count} tasks"
+            )
+
+        validation_error = validate_tasks(tasks)
+
+        if validation_error:
+
+            st.error(validation_error)
+
+        elif st.session_state.work_plan_assigned:
+
+            st.success(
+                "This work plan has already been assigned."
+            )
 
         else:
 
-            st.write(plan)
+            st.warning(
+                "Review all tasks carefully. Clicking below "
+                "will save the reviewed tasks to Supabase."
+            )
 
-        st.info(
-            "Tasks are stored as planned work. "
-            "Automatic AI Employee execution is not yet implemented."
-        )
+            if st.button(
+                "🚀 Approve & Assign All Tasks",
+                type="primary",
+                use_container_width=True,
+                disabled=not tasks
+            ):
+
+                try:
+
+                    with st.spinner(
+                        "Assigning all tasks to AI Employees..."
+                    ):
+
+                        saved_count = assign_all_tasks()
+
+                    st.session_state.work_plan_assigned = True
+
+                    st.success(
+                        f"Successfully assigned {saved_count} tasks!"
+                    )
+
+                    st.info(
+                        "All tasks are saved with Planned status. "
+                        "Automatic AI Employee execution is not yet implemented."
+                    )
+
+                    st.rerun()
+
+                except Exception as error:
+
+                    st.error(
+                        f"Task assignment failed: {error}"
+                    )
 
 
-# SAVED WORK PLANS
+# ==================================================
+# TAB 2 - SAVED TASKS
+# ==================================================
 
 with tab2:
 
-    st.subheader("Saved Work Plans")
+    st.subheader("Saved AI Employee Tasks")
 
     try:
 
@@ -233,6 +755,7 @@ with tab2:
             supabase.table("agent_tasks")
             .select("*")
             .order("created_at", desc=True)
+            .limit(100)
             .execute()
         )
 
@@ -241,13 +764,39 @@ with tab2:
         if saved_tasks:
 
             st.write(
-                f"Total tasks: {len(saved_tasks)}"
+                f"Showing {len(saved_tasks)} recent tasks."
             )
+
+            status_filter = st.selectbox(
+                "Filter by Status",
+                [
+                    "All",
+                    "Planned",
+                    "Pending",
+                    "In Progress",
+                    "Completed",
+                    "Failed"
+                ]
+            )
+
+            if status_filter != "All":
+
+                saved_tasks = [
+                    task for task in saved_tasks
+                    if task.get("status") == status_filter
+                ]
 
             for task in saved_tasks:
 
+                agent_id = task.get("agent_id", "Unknown")
+
+                agent_name = AGENT_NAMES.get(
+                    agent_id,
+                    "Unknown Employee"
+                )
+
                 with st.expander(
-                    f"{task.get('agent_id', 'Agent')} — "
+                    f"{agent_id} - {agent_name} | "
                     f"{task.get('title', 'Untitled Task')}"
                 ):
 
@@ -272,17 +821,21 @@ with tab2:
                     )
 
                     st.write(
+                        "**Dependencies:**",
+                        task.get("depends_on") or []
+                    )
+
+                    st.write(
                         "**Output:**",
                         task.get("output_summary") or "Not completed yet"
                     )
 
         else:
 
-            st.info("No saved work plans available.")
+            st.info("No saved tasks available.")
 
-    except Exception as e:
+    except Exception as error:
 
         st.error(
-            f"Could not load saved work plans: {e}"
+            f"Could not load saved tasks: {error}"
         )
-

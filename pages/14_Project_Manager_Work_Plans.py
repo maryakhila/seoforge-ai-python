@@ -1,5 +1,7 @@
+
 import streamlit as st
 import uuid
+import re
 from datetime import date
 
 from services.supabase_service import get_supabase_client
@@ -9,20 +11,14 @@ from services.orchestrator import (
     VALID_PRIORITIES
 )
 
-
 st.set_page_config(
     page_title="Project Manager - Work Plans",
     page_icon="📋",
     layout="wide"
 )
 
-
 st.title("📋 Work Plans & Task Assignment")
-
-st.caption(
-    "Generate, review, edit and assign AI Employee tasks."
-)
-
+st.caption("Generate, review, edit and assign AI Employee tasks.")
 
 # ==================================================
 # DATABASE CONNECTION
@@ -34,35 +30,25 @@ if supabase is None:
     st.error("Supabase connection is not configured.")
     st.stop()
 
-
 # ==================================================
 # SESSION STATE
 # ==================================================
 
-if "generated_work_plan" not in st.session_state:
-    st.session_state.generated_work_plan = None
+DEFAULT_STATE = {
+    "generated_work_plan": None,
+    "work_plan_client_id": None,
+    "work_plan_client_name": None,
+    "work_plan_website": None,
+    "work_plan_objective": None,
+    "work_plan_deadline": None,
+    "work_plan_id": None,
+    "work_plan_assigned": False,
+    "work_plan_assignment_message": None,
+}
 
-if "work_plan_client_id" not in st.session_state:
-    st.session_state.work_plan_client_id = None
-
-if "work_plan_client_name" not in st.session_state:
-    st.session_state.work_plan_client_name = None
-
-if "work_plan_website" not in st.session_state:
-    st.session_state.work_plan_website = None
-
-if "work_plan_objective" not in st.session_state:
-    st.session_state.work_plan_objective = None
-
-if "work_plan_deadline" not in st.session_state:
-    st.session_state.work_plan_deadline = None
-
-if "work_plan_id" not in st.session_state:
-    st.session_state.work_plan_id = None
-
-if "work_plan_assigned" not in st.session_state:
-    st.session_state.work_plan_assigned = False
-
+for key, value in DEFAULT_STATE.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 # ==================================================
 # EMPLOYEE NAMES
@@ -75,16 +61,20 @@ AGENT_NAMES = {
     "AGT-05": "Technical SEO Agent",
     "AGT-06": "SEO Content Strategist & Writer Agent",
     "AGT-07": "Link Building & Digital PR Agent",
-    "AGT-08": "AI Search (AEO/GEO) & Local SEO Agent"
+    "AGT-08": "AI Search (AEO/GEO) & Local SEO Agent",
 }
 
+def get_agent_name(agent_id):
+    return AGENT_NAMES.get(
+        str(agent_id),
+        "Unknown / Unassigned Employee"
+    )
 
 # ==================================================
 # LOAD CLIENTS
 # ==================================================
 
 def get_clients():
-
     try:
         result = (
             supabase.table("clients")
@@ -92,19 +82,16 @@ def get_clients():
             .order("created_at", desc=True)
             .execute()
         )
-
         return result.data or []
 
     except Exception as error:
         st.error(f"Could not load clients: {error}")
         return []
 
-
 clients = get_clients()
 
-
 # ==================================================
-# HELPER: VALIDATE EDITED TASKS
+# VALIDATE EDITED TASKS
 # ==================================================
 
 def validate_tasks(tasks):
@@ -129,7 +116,9 @@ def validate_tasks(tasks):
         if not str(task.get("description", "")).strip():
             return f"{task_id}: Task description is required."
 
-        if task.get("owner") not in AGENT_RESPONSIBILITIES:
+        owner = task.get("owner")
+
+        if owner not in AGENT_RESPONSIBILITIES:
             return f"{task_id}: Select a valid AI Employee."
 
         if task.get("priority") not in VALID_PRIORITIES:
@@ -143,17 +132,17 @@ def validate_tasks(tasks):
         if task_id in dependencies:
             return f"{task_id}: A task cannot depend on itself."
 
+        if len(dependencies) != len(set(dependencies)):
+            return f"{task_id}: Duplicate dependencies are not allowed."
+
     for task in tasks:
-
         for dependency in task.get("depends_on", []):
-
             if dependency not in task_ids:
                 return (
                     f"{task['task_id']}: "
                     f"Unknown dependency {dependency}."
                 )
 
-    # Circular dependency validation.
     dependency_map = {
         task["task_id"]: task.get("depends_on", [])
         for task in tasks
@@ -187,9 +176,8 @@ def validate_tasks(tasks):
 
     return None
 
-
 # ==================================================
-# SAVE ALL APPROVED TASKS
+# ASSIGN ALL APPROVED TASKS
 # ==================================================
 
 def assign_all_tasks():
@@ -207,20 +195,17 @@ def assign_all_tasks():
         raise ValueError(validation_error)
 
     client_id = st.session_state.work_plan_client_id
+    work_plan_id = st.session_state.work_plan_id
 
     if not client_id:
         raise ValueError("Client ID is missing.")
 
-    work_plan_id = st.session_state.work_plan_id
-
     if not work_plan_id:
         raise ValueError("Work plan ID is missing.")
 
-    # Stable database IDs prevent duplicate IDs on retry.
     task_id_map = {}
 
     for task in tasks:
-
         original_id = task["task_id"]
 
         task_id_map[original_id] = str(
@@ -242,17 +227,11 @@ def assign_all_tasks():
         ]
 
         rows.append({
-
             "task_id": database_task_id,
-
             "client_id": str(client_id),
-
             "agent_id": task["owner"],
-
             "task_type": "SEO project task",
-
             "title": task["title"],
-
             "description": task["description"],
 
             "input_payload": {
@@ -266,13 +245,11 @@ def assign_all_tasks():
             },
 
             "priority": task["priority"],
-
             "status": "Planned",
-
             "depends_on": database_dependencies
         })
 
-    # Check for existing task IDs before inserting.
+    # Check for previously assigned tasks.
     existing = (
         supabase.table("agent_tasks")
         .select("task_id")
@@ -286,7 +263,6 @@ def assign_all_tasks():
             "Duplicate assignment was prevented."
         )
 
-    # One batch insert after approval.
     result = (
         supabase.table("agent_tasks")
         .insert(rows)
@@ -300,7 +276,6 @@ def assign_all_tasks():
 
     return len(result.data)
 
-
 # ==================================================
 # TABS
 # ==================================================
@@ -309,7 +284,6 @@ tab1, tab2 = st.tabs([
     "Generate & Review Work Plan",
     "Saved Tasks"
 ])
-
 
 # ==================================================
 # TAB 1 - GENERATE WORK PLAN
@@ -388,6 +362,11 @@ with tab1:
                             deadline=str(deadline)
                         )
 
+                        if not isinstance(plan, dict):
+                            raise ValueError(
+                                "Gemini returned an invalid work plan."
+                            )
+
                         st.session_state.generated_work_plan = plan
 
                         st.session_state.work_plan_client_id = str(
@@ -399,21 +378,17 @@ with tab1:
                         )
 
                         st.session_state.work_plan_website = website
-
                         st.session_state.work_plan_objective = objective
-
                         st.session_state.work_plan_deadline = str(deadline)
-
                         st.session_state.work_plan_id = str(uuid.uuid4())
-
                         st.session_state.work_plan_assigned = False
+                        st.session_state.work_plan_assignment_message = None
 
                         st.success(
                             "Work plan generated! Review and edit every task below."
                         )
 
                     except Exception as error:
-
                         st.error(
                             f"Work plan generation failed: {error}"
                         )
@@ -427,7 +402,6 @@ with tab1:
     if isinstance(plan, dict):
 
         st.divider()
-
         st.header("Generated Work Plan")
 
         st.write(
@@ -451,7 +425,7 @@ with tab1:
 
         tasks = plan.get("tasks", [])
 
-        # Group tasks by employee.
+        # Group tasks by known employees.
         for agent_id in AGENT_RESPONSIBILITIES:
 
             agent_tasks = [
@@ -465,16 +439,14 @@ with tab1:
             st.divider()
 
             st.subheader(
-                f"{agent_id} - {AGENT_NAMES[agent_id]}"
+                f"{agent_id} - {get_agent_name(agent_id)}"
             )
 
-            st.caption(
-                f"{len(agent_tasks)} assigned tasks"
-            )
+            st.caption(f"{len(agent_tasks)} assigned tasks")
 
             for task in list(agent_tasks):
 
-                task_id = task["task_id"]
+                task_id = str(task.get("task_id", ""))
 
                 with st.expander(
                     f"{task_id} - {task.get('title', 'Untitled')}",
@@ -500,27 +472,35 @@ with tab1:
                             AGENT_RESPONSIBILITIES.keys()
                         )
 
+                        current_owner = task.get("owner")
+
+                        if current_owner not in employee_options:
+                            current_owner = employee_options[0]
+
                         employee = st.selectbox(
                             "Assigned AI Employee",
                             employee_options,
-                            index=employee_options.index(task["owner"]),
+                            index=employee_options.index(current_owner),
                             format_func=lambda value: (
-                                f"{value} - {AGENT_NAMES[value]}"
+                                f"{value} - {get_agent_name(value)}"
                             )
                         )
+
+                        current_priority = task.get("priority", "Medium")
+
+                        if current_priority not in VALID_PRIORITIES:
+                            current_priority = VALID_PRIORITIES[0]
 
                         priority = st.selectbox(
                             "Priority",
                             VALID_PRIORITIES,
-                            index=VALID_PRIORITIES.index(
-                                task.get("priority", "Medium")
-                            )
+                            index=VALID_PRIORITIES.index(current_priority)
                         )
 
                         dependency_options = [
                             item["task_id"]
                             for item in tasks
-                            if item["task_id"] != task_id
+                            if item.get("task_id") != task_id
                         ]
 
                         dependencies = st.multiselect(
@@ -540,19 +520,14 @@ with tab1:
                         if save_task:
 
                             task["title"] = title.strip()
-
                             task["description"] = description.strip()
-
                             task["owner"] = employee
-
                             task["priority"] = priority
-
                             task["depends_on"] = dependencies
 
                             st.session_state.generated_work_plan = plan
 
                             st.success("Task updated successfully.")
-
                             st.rerun()
 
                     if st.button(
@@ -562,10 +537,9 @@ with tab1:
 
                         plan["tasks"] = [
                             item for item in plan["tasks"]
-                            if item["task_id"] != task_id
+                            if item.get("task_id") != task_id
                         ]
 
-                        # Remove deleted task from dependencies.
                         for item in plan["tasks"]:
                             item["depends_on"] = [
                                 dependency
@@ -574,7 +548,6 @@ with tab1:
                             ]
 
                         st.session_state.generated_work_plan = plan
-
                         st.rerun()
 
         # ==================================================
@@ -582,7 +555,6 @@ with tab1:
         # ==================================================
 
         st.divider()
-
         st.subheader("➕ Add New Task")
 
         with st.form("add_new_work_plan_task"):
@@ -597,14 +569,14 @@ with tab1:
                 "Assign To",
                 list(AGENT_RESPONSIBILITIES.keys()),
                 format_func=lambda value: (
-                    f"{value} - {AGENT_NAMES[value]}"
+                    f"{value} - {get_agent_name(value)}"
                 )
             )
 
             new_priority = st.selectbox(
                 "New Task Priority",
                 VALID_PRIORITIES,
-                index=1
+                index=1 if len(VALID_PRIORITIES) > 1 else 0
             )
 
             add_task = st.form_submit_button(
@@ -625,9 +597,10 @@ with tab1:
                     existing_numbers = []
 
                     for item in tasks:
-                        match = __import__("re").search(
+
+                        match = re.search(
                             r"(\d+)$",
-                            item.get("task_id", "")
+                            str(item.get("task_id", ""))
                         )
 
                         if match:
@@ -635,9 +608,7 @@ with tab1:
                                 int(match.group(1))
                             )
 
-                    next_number = (
-                        max(existing_numbers, default=0) + 1
-                    )
+                    next_number = max(existing_numbers, default=0) + 1
 
                     new_task = {
                         "task_id": f"T{next_number:03d}",
@@ -652,9 +623,7 @@ with tab1:
                     plan["tasks"].append(new_task)
 
                     st.session_state.generated_work_plan = plan
-
                     st.success("New task added.")
-
                     st.rerun()
 
         # ==================================================
@@ -662,7 +631,6 @@ with tab1:
         # ==================================================
 
         st.divider()
-
         st.header("Final Review & Assignment")
 
         tasks = plan.get("tasks", [])
@@ -672,9 +640,7 @@ with tab1:
         agent_counts = {}
 
         for task in tasks:
-
-            agent_id = task["owner"]
-
+            agent_id = task.get("owner", "Unknown")
             agent_counts[agent_id] = (
                 agent_counts.get(agent_id, 0) + 1
             )
@@ -682,9 +648,8 @@ with tab1:
         st.write("**Employee Assignment Summary**")
 
         for agent_id, count in agent_counts.items():
-
             st.write(
-                f"- {agent_id} - {AGENT_NAMES[agent_id]}: {count} tasks"
+                f"- {agent_id} - {get_agent_name(agent_id)}: {count} tasks"
             )
 
         validation_error = validate_tasks(tasks)
@@ -696,7 +661,8 @@ with tab1:
         elif st.session_state.work_plan_assigned:
 
             st.success(
-                "This work plan has already been assigned."
+                st.session_state.work_plan_assignment_message
+                or "This work plan has already been assigned."
             )
 
         else:
@@ -723,6 +689,10 @@ with tab1:
 
                     st.session_state.work_plan_assigned = True
 
+                    st.session_state.work_plan_assignment_message = (
+                        f"Successfully assigned {saved_count} tasks!"
+                    )
+
                     st.success(
                         f"Successfully assigned {saved_count} tasks!"
                     )
@@ -732,14 +702,11 @@ with tab1:
                         "Automatic AI Employee execution is not yet implemented."
                     )
 
-                    st.rerun()
-
                 except Exception as error:
 
                     st.error(
                         f"Task assignment failed: {error}"
                     )
-
 
 # ==================================================
 # TAB 2 - SAVED TASKS
@@ -780,7 +747,6 @@ with tab2:
             )
 
             if status_filter != "All":
-
                 saved_tasks = [
                     task for task in saved_tasks
                     if task.get("status") == status_filter
@@ -789,31 +755,16 @@ with tab2:
             for task in saved_tasks:
 
                 agent_id = task.get("agent_id", "Unknown")
-
-                agent_name = AGENT_NAMES.get(
-                    agent_id,
-                    "Unknown Employee"
-                )
+                agent_name = get_agent_name(agent_id)
 
                 with st.expander(
                     f"{agent_id} - {agent_name} | "
                     f"{task.get('title', 'Untitled Task')}"
                 ):
 
-                    st.write(
-                        "**Task ID:**",
-                        task.get("task_id")
-                    )
-
-                    st.write(
-                        "**Status:**",
-                        task.get("status", "Unknown")
-                    )
-
-                    st.write(
-                        "**Priority:**",
-                        task.get("priority", "Normal")
-                    )
+                    st.write("**Task ID:**", task.get("task_id"))
+                    st.write("**Status:**", task.get("status", "Unknown"))
+                    st.write("**Priority:**", task.get("priority", "Normal"))
 
                     st.write(
                         "**Description:**",
@@ -831,11 +782,7 @@ with tab2:
                     )
 
         else:
-
             st.info("No saved tasks available.")
 
     except Exception as error:
-
-        st.error(
-            f"Could not load saved tasks: {error}"
-        )
+        st.error(f"Could not load saved tasks: {error}")

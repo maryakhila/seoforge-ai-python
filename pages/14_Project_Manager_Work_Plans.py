@@ -272,13 +272,21 @@ def assign_all_tasks():
         raise ValueError(validation_error)
 
     client_id = st.session_state.work_plan_client_id
-    work_plan_id = st.session_state.work_plan_id
+   work_plan_id = st.session_state.get("work_plan_id")
 
-    if not client_id:
-        raise ValueError("Client ID is missing.")
+if not client_id:
+    raise ValueError("Client ID is missing.")
 
-    if not work_plan_id:
-        raise ValueError("Work plan ID is missing.")
+# Automatically create an ID if it is missing.
+if not work_plan_id:
+
+    work_plan_id = str(uuid.uuid4())
+
+    st.session_state.work_plan_id = work_plan_id
+
+    st.warning(
+        "A new Work Plan ID was generated automatically."
+    )
 
     # Create stable database task IDs.
     task_id_map = {}

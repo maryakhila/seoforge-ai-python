@@ -8,42 +8,65 @@ st.set_page_config(
     layout="wide"
 )
 
-# -----------------------------
-# DATABASE AND LOGIN
-# -----------------------------
+st.title("💬 Messages")
 
 supabase = get_supabase_client()
-
-st.title("💬 Messages")
 
 if supabase is None:
     st.error("Supabase connection failed.")
     st.stop()
 
 user = st.session_state.get("user", {})
-role = user.get("role")
+role = user.get("role", "")
+agent_id = str(user.get("agent_id") or "").upper()
 
-if role not in ["admin", "project_manager"]:
+# Map AGT-01 employee to chat identity
+if role == "employee" and agent_id == "AGT-01":
+    chat_role = "AGT-01"
+else:
+    chat_role = role
+
+if chat_role not in ["admin", "project_manager", "AGT-01"]:
     st.error("You are not authorized to access this chat.")
     st.stop()
 
-other_role = (
-    "project_manager" if role == "admin" else "admin"
-)
 
-read_column = (
-    "read_by_admin"
-    if role == "admin"
-    else "read_by_project_manager"
-)
+# ==================================================
+# CHAT SETTINGS
+# ==================================================
 
-other_name = (
-    "Project Manager" if role == "admin" else "Admin"
-)
+READ_COLUMNS = {
+    "admin": "read_by_admin",
+    "project_manager": "read_by_project_manager",
+    "AGT-01": "read_by_agt01"
+}
 
-# -----------------------------
+DISPLAY_NAMES = {
+    "admin": "Admin",
+    "project_manager": "Project Manager",
+    "AGT-01": "AGT-01 Lead Generator"
+}
+
+if chat_role == "admin":
+    allowed_senders = ["admin", "project_manager"]
+    default_recipient = "project_manager"
+
+elif chat_role == "AGT-01":
+    allowed_senders = ["AGT-01", "project_manager"]
+    default_recipient = "project_manager"
+
+else:
+    allowed_senders = [
+        "admin",
+        "project_manager",
+        "AGT-01"
+    ]
+    default_recipient = "admin"
+
+
+# ==================================================
 # SESSION STATE
-# -----------------------------
+# ==================================================
 
 if "selected_message_id" not in st.session_state:
     st.session_state.selected_message_id = None
@@ -55,9 +78,9 @@ if "show_unread_only" not in st.session_state:
     st.session_state.show_unread_only = False
 
 
-# -----------------------------
+# ==================================================
 # LOAD MESSAGES
-# -----------------------------
+# ==================================================
 
 def load_messages():
     response = (
@@ -70,49 +93,85 @@ def load_messages():
 
 
 try:
-    messages = load_messages()
+    all_messages = load_messages()
 except Exception as e:
     st.error(f"Could not load messages: {e}")
     st.stop()
 
 
-# -----------------------------
-# UNREAD COUNT
-# -----------------------------
+# ==================================================
+# MESSAGE VISIBILITY
+# ==================================================
+
+def is_visible_to_user(msg):
+
+    sender = msg.get("sender")
+    recipient = msg.get("recipient")
+
+    if chat_role == "project_manager":
+        return (
+            sender in allowed_senders
+            and (
+                recipient is None
+                or recipient == ""
+                or recipient == "project_manager"
+                or sender == "project_manager"
+            )
+        )
+
+    if recipient:
+        return (
+            sender == chat_role
+            or recipient == chat_role
+        )
+
+    # Compatibility with older messages
+    return sender in allowed_senders
+
+
+messages = [
+    msg for msg in all_messages
+    if is_visible_to_user(msg)
+]
+
+
+# ==================================================
+# UNREAD MESSAGES
+# ==================================================
+
+read_column = READ_COLUMNS[chat_role]
 
 unread_messages = [
     msg for msg in messages
-    if msg.get("sender") == other_role
+    if msg.get("sender") != chat_role
+    and (
+        msg.get("recipient") == chat_role
+        or (
+            not msg.get("recipient")
+            and msg.get("sender") in allowed_senders
+        )
+    )
     and not msg.get(read_column, False)
 ]
 
 unread_count = len(unread_messages)
 
-# -----------------------------
+
+# ==================================================
 # TOP BAR
-# -----------------------------
+# ==================================================
 
 top1, top2, top3 = st.columns([3, 1, 1])
 
 with top1:
-    st.caption(f"Signed in as: {role.replace('_', ' ').title()}")
+    st.caption(
+        f"Signed in as: {DISPLAY_NAMES[chat_role]}"
+    )
 
 with top2:
     if unread_count:
         st.markdown(
-            f"""
-            <div style="
-                background:#fee2e2;
-                color:#b91c1c;
-                padding:8px;
-                border-radius:20px;
-                text-align:center;
-                font-weight:bold;
-            ">
-                🔴 {unread_count} New
-            </div>
-            """,
-            unsafe_allow_html=True
+            f"🔴 **{unread_count} New Messages**"
         )
     else:
         st.caption("🔔 No new messages")
@@ -123,9 +182,10 @@ with top3:
 
 st.divider()
 
-# -----------------------------
-# NEW MESSAGE BUTTON
-# -----------------------------
+
+# ==================================================
+# NEW MESSAGE
+# ==================================================
 
 if st.button(
     "✏️ Compose New Message",
@@ -138,13 +198,33 @@ if st.button(
     st.rerun()
 
 
-# -----------------------------
-# COMPOSE NEW MESSAGE
-# -----------------------------
-
 if st.session_state.compose_new_message:
 
-    st.subheader(f"New message to {other_name}")
+    st.subheader("New Message")
+
+    if chat_role == "project_manager":
+
+        recipient_options = {
+            "Admin": "admin",
+            "AGT-01 Lead Generator": "AGT-01"
+        }
+
+        selected_recipient_name = st.selectbox(
+            "Send message to",
+            list(recipient_options.keys())
+        )
+
+        recipient = recipient_options[
+            selected_recipient_name
+        ]
+
+    elif chat_role == "admin":
+        recipient = "project_manager"
+        st.info("To: Project Manager")
+
+    else:
+        recipient = "project_manager"
+        st.info("To: Project Manager")
 
     with st.form("new_message_form", clear_on_submit=True):
 
@@ -166,16 +246,20 @@ if st.session_state.compose_new_message:
 
             else:
                 try:
+                    message_data = {
+                        "sender": chat_role,
+                        "recipient": recipient,
+                        "message": new_text.strip(),
+                        "read_by_admin": chat_role == "admin",
+                        "read_by_project_manager": (
+                            chat_role == "project_manager"
+                        ),
+                        "read_by_agt01": chat_role == "AGT-01"
+                    }
+
                     supabase.table(
                         "manager_chat_messages"
-                    ).insert({
-                        "sender": role,
-                        "message": new_text.strip(),
-                        "read_by_admin": role == "admin",
-                        "read_by_project_manager": (
-                            role == "project_manager"
-                        )
-                    }).execute()
+                    ).insert(message_data).execute()
 
                     st.session_state.compose_new_message = False
                     st.session_state.selected_message_id = None
@@ -189,14 +273,11 @@ if st.session_state.compose_new_message:
     st.divider()
 
 
-# -----------------------------
-# INBOX AND MESSAGE VIEW
-# -----------------------------
+# ==================================================
+# INBOX
+# ==================================================
 
 left, right = st.columns([1, 2])
-
-# Only main messages appear in inbox.
-# Replies are displayed inside their parent message.
 
 main_messages = [
     msg for msg in messages
@@ -218,7 +299,10 @@ with left:
             )
             st.rerun()
 
-    if st.button("All Messages", use_container_width=True):
+    if st.button(
+        "All Messages",
+        use_container_width=True
+    ):
         st.session_state.show_unread_only = False
         st.rerun()
 
@@ -227,7 +311,7 @@ with left:
     if st.session_state.show_unread_only:
         visible_messages = [
             msg for msg in main_messages
-            if msg.get("sender") == other_role
+            if msg.get("sender") != chat_role
             and not msg.get(read_column, False)
         ]
 
@@ -236,15 +320,19 @@ with left:
 
     for msg in visible_messages:
 
-        sender = msg.get("sender", "")
-        sender_name = sender.replace("_", " ").title()
+        sender = msg.get("sender", "Unknown")
+        sender_name = DISPLAY_NAMES.get(
+            sender,
+            sender.replace("_", " ").title()
+        )
 
         is_unread = (
-            sender == other_role
+            sender != chat_role
             and not msg.get(read_column, False)
         )
 
         message_text = msg.get("message", "")
+
         preview = (
             message_text[:45] + "..."
             if len(message_text) > 45
@@ -266,23 +354,24 @@ with left:
             st.session_state.selected_message_id = msg["id"]
             st.session_state.compose_new_message = False
 
-            # Mark parent message as read
-            if sender == other_role and is_unread:
+            if is_unread:
+
                 try:
                     supabase.table(
                         "manager_chat_messages"
                     ).update({
                         read_column: True
                     }).eq("id", msg["id"]).execute()
+
                 except Exception:
                     pass
 
             st.rerun()
 
 
-# -----------------------------
-# OPEN SELECTED MESSAGE
-# -----------------------------
+# ==================================================
+# SELECTED MESSAGE
+# ==================================================
 
 with right:
 
@@ -300,30 +389,31 @@ with right:
 
     if selected:
 
-        sender_name = selected.get(
-            "sender", ""
-        ).replace("_", " ").title()
+        sender = selected.get("sender", "Unknown")
 
-        st.markdown(f"**From:** {sender_name}")
-        st.caption(selected.get("created_at", ""))
-
-        st.markdown("---")
-
-        st.markdown(
-            f"""
-            <div style="
-                padding:18px;
-                border-radius:12px;
-                background:rgba(128,128,128,0.10);
-                min-height:100px;
-            ">
-                {selected.get("message", "")}
-            </div>
-            """,
-            unsafe_allow_html=True
+        sender_name = DISPLAY_NAMES.get(
+            sender,
+            sender.replace("_", " ").title()
         )
 
-        # Find replies to this message
+        st.markdown(f"**From:** {sender_name}")
+
+        recipient_name = DISPLAY_NAMES.get(
+            selected.get("recipient"),
+            selected.get("recipient", "Legacy conversation")
+        )
+
+        st.caption(
+            f"To: {recipient_name} · "
+            f"{selected.get('created_at', '')}"
+        )
+
+        st.divider()
+
+        st.markdown("**Message:**")
+        st.write(selected.get("message", ""))
+
+        # Find replies
         replies = [
             msg for msg in messages
             if str(msg.get("reply_to_id")) == str(selected_id)
@@ -331,44 +421,72 @@ with right:
 
         if replies:
 
-            st.markdown("### Conversation replies")
+            st.markdown("### Conversation Replies")
 
             for reply in reversed(replies):
 
                 reply_sender = reply.get(
-                    "sender", ""
-                ).replace("_", " ").title()
+                    "sender",
+                    "Unknown"
+                )
+
+                reply_name = DISPLAY_NAMES.get(
+                    reply_sender,
+                    reply_sender
+                )
 
                 with st.chat_message(
-                    "user" if reply.get("sender") == role
+                    "user" if reply_sender == chat_role
                     else "assistant"
                 ):
+
                     st.caption(
-                        f"{reply_sender} · "
+                        f"{reply_name} · "
                         f"{reply.get('created_at', '')}"
                     )
+
                     st.write(reply.get("message", ""))
 
-                # Mark incoming replies as read
+                # Mark incoming reply as read
                 if (
-                    reply.get("sender") == other_role
+                    reply_sender != chat_role
                     and not reply.get(read_column, False)
                 ):
+
                     try:
                         supabase.table(
                             "manager_chat_messages"
                         ).update({
                             read_column: True
                         }).eq("id", reply["id"]).execute()
+
                     except Exception:
                         pass
 
-        # -----------------------------
-        # REPLY OPTION ONLY WHEN OPEN
-        # -----------------------------
+        # ==========================================
+        # REPLY
+        # ==========================================
 
         st.divider()
         st.markdown("### ↩️ Reply")
+
+        # Determine reply recipient
+        if selected.get("sender") == chat_role:
+            reply_recipient = selected.get("recipient")
+        else:
+            reply_recipient = selected.get("sender")
+
+        if not reply_recipient:
+            if chat_role == "project_manager":
+                reply_recipient = (
+                    "AGT-01"
+                    if selected.get("sender") == "AGT-01"
+                    else "admin"
+                )
+            elif chat_role == "AGT-01":
+                reply_recipient = "project_manager"
+            else:
+                reply_recipient = "project_manager"
 
         with st.form(
             f"reply_form_{selected_id}",
@@ -393,25 +511,32 @@ with right:
 
                 else:
                     try:
-                        supabase.table(
-                            "manager_chat_messages"
-                        ).insert({
-                            "sender": role,
+                        reply_data = {
+                            "sender": chat_role,
+                            "recipient": reply_recipient,
                             "message": reply_text.strip(),
                             "reply_to_id": selected_id,
-                            "read_by_admin": role == "admin",
+                            "read_by_admin": chat_role == "admin",
                             "read_by_project_manager": (
-                                role == "project_manager"
-                            )
-                        }).execute()
+                                chat_role == "project_manager"
+                            ),
+                            "read_by_agt01": chat_role == "AGT-01"
+                        }
+
+                        supabase.table(
+                            "manager_chat_messages"
+                        ).insert(reply_data).execute()
 
                         st.success("Reply sent!")
                         st.rerun()
 
                     except Exception as e:
-                        st.error(f"Could not send reply: {e}")
+                        st.error(
+                            f"Could not send reply: {e}"
+                        )
 
     else:
+
         st.info(
             "Select a message from your Inbox to read it. "
             "You can reply after opening a message."

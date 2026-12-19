@@ -695,12 +695,7 @@ if role == "admin":
             "💬"
         ),
 
-        create_page(
-            "pages/12_Project_Manager_Chat.py",
-            nav_title("Project Manager Chat", chat_count),
-            "💬"
-        ),
-
+       
         create_page(
             "pages/9_Notifications.py",
             nav_title("Notifications", unread_notifications),
@@ -803,11 +798,7 @@ elif role == "project_manager":
             "💬"
         ),
 
-        create_page(
-            "pages/12_Project_Manager_Chat.py",
-            nav_title("Admin Chat", admin_chat_count),
-            "💬"
-        ),
+       
 
         create_page(
             "pages/19_AGT_01_Project_Manager_Chat.py",

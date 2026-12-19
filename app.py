@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import streamlit as st
 
@@ -127,6 +128,25 @@ def nav_title(label, count):
 
 
 # ==================================================
+# PAGE NAVIGATION HELPER
+# ==================================================
+
+def open_page(page_path):
+
+    if not page_path:
+        return
+
+    if Path(page_path).is_file():
+        st.switch_page(page_path)
+
+    else:
+        st.error(f"Page file not found: {page_path}")
+        st.warning(
+            "Please check the filename inside your GitHub pages folder."
+        )
+
+
+# ==================================================
 # LOGOUT
 # ==================================================
 
@@ -248,6 +268,16 @@ with logout_col:
 
 
 # ==================================================
+# GEMINI STATUS
+# ==================================================
+
+if is_gemini_configured():
+    st.sidebar.caption("🟢 Gemini AI Connected")
+else:
+    st.sidebar.caption("🟠 Gemini AI Not Configured")
+
+
+# ==================================================
 # ADMIN NAVIGATION
 # ==================================================
 
@@ -277,7 +307,6 @@ if role == "admin":
     chat_count = get_chat_unread_count("admin")
 
     st.sidebar.markdown("---")
-
     st.sidebar.markdown("### Admin Navigation")
 
     admin_pages = {
@@ -330,9 +359,8 @@ if role == "admin":
 
     if page_path:
 
-        st.switch_page(page_path)
+        open_page(page_path)
 
-    # Admin Overview
     else:
 
         st.title("👑 Admin Dashboard")
@@ -406,7 +434,6 @@ elif role == "project_manager":
     chat_count = get_chat_unread_count("project_manager")
 
     st.sidebar.markdown("---")
-
     st.sidebar.markdown("### Project Manager Navigation")
 
     manager_pages = {
@@ -452,18 +479,9 @@ elif role == "project_manager":
         key="pm_navigation"
     )
 
-   page_path = manager_pages[selected_page]
+    page_path = manager_pages[selected_page]
 
-if page_path:
-
-    if Path(page_path).is_file():
-        st.switch_page(page_path)
-
-    else:
-        st.error(f"Page file not found: {page_path}")
-        st.warning(
-            "Please check the filename inside your GitHub pages folder."
-        )
+    open_page(page_path)
 
 
 # ==================================================

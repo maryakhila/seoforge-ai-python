@@ -407,36 +407,32 @@ else:
 
     # PROJECT MANAGER NAVIGATION
 
-    elif role == "project_manager":
-
-        navigation = st.navigation({
-            "Project Manager": [
-
-                st.Page(
-                    "pages/13_Project_Manager_Dashboard.py",
-                    title="Overview / My Projects",
-                    default=True
-                ),
-
-                st.Page(
-                    "pages/14_Project_Manager_Work_Plans.py",
-                    title="Work Plans"
-                ),
-
-                st.Page(
-                    "pages/15_Project_Manager_Task_Assignment.py",
-                    title="Task Assignment"
-                ),
-                st.Page(
-    "pages/16_Project_Manager_Employee_Monitoring.py",
-    title="AI Employee Monitoring"
-),
-                st.Page(
-    "pages/17_Project_Manager_Deliverables.py",
-    title="Deliverables"
-)
-            ]
-        })
+   elif role == "project_manager":
+    navigation = st.navigation({
+        "Project Manager": [
+            st.Page(
+                "pages/13_Project_Manager_Dashboard.py",
+                title="Overview / My Projects",
+                default=True
+            ),
+            st.Page(
+                "pages/14_Project_Manager_Work_Plans.py",
+                title="Work Plans"
+            ),
+            st.Page(
+                "pages/15_Project_Manager_Task_Assignment.py",
+                title="Task Assignment"
+            ),
+            st.Page(
+                "pages/16_Project_Manager_Employee_Monitoring.py",
+                title="AI Employee Monitoring"
+            ),
+            st.Page(
+                "pages/17_Project_Manager_Deliverables.py",
+                title="Deliverables"
+            )
+        ]
+    })
 
     # OTHER ROLES
 

@@ -1,5 +1,6 @@
 
 import streamlit as st
+from datetime import datetime, timezone
 from services.supabase_service import get_supabase_client
 from services.gemini_service import generate_text
 
@@ -301,7 +302,7 @@ elif role == "admin":
                                 "status": "Approved",
                                 "review_notes": review_notes,
                                 "reviewed_by": user_email or user_name,
-                                "reviewed_at": "now()"
+                                "reviewed_at": datetime.now(timezone.utc).isoformat()
                             }).eq("id", proposal["id"]).execute()
 
                             st.success("Proposal approved!")
@@ -325,7 +326,7 @@ elif role == "admin":
                                     "status": "Rejected",
                                     "review_notes": review_notes,
                                     "reviewed_by": user_email or user_name,
-                                    "reviewed_at": "now()"
+                                   "reviewed_at": datetime.now(timezone.utc).isoformat()
                                 }).eq("id", proposal["id"]).execute()
 
                                 st.success("Proposal rejected.")

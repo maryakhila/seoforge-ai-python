@@ -95,7 +95,7 @@ def get_badge_count(
 
 
 # ==================================================
-# CHAT UNREAD COUNT
+# ADMIN ↔ PROJECT MANAGER CHAT UNREAD COUNT
 # ==================================================
 
 def get_chat_unread_count(role):
@@ -114,6 +114,31 @@ def get_chat_unread_count(role):
         equals={read_column: False},
         not_equals={"sender": role}
     )
+
+
+# ==================================================
+# AGT-01 ↔ PROJECT MANAGER CHAT UNREAD COUNT
+# ==================================================
+
+def get_agt01_chat_unread_count(role):
+
+    if role == "project_manager":
+
+        return get_badge_count(
+            "agt01_pm_chat_messages",
+            equals={"read_by_project_manager": False},
+            not_equals={"sender": "project_manager"}
+        )
+
+    elif role == "employee":
+
+        return get_badge_count(
+            "agt01_pm_chat_messages",
+            equals={"read_by_agt01": False},
+            not_equals={"sender": "AGT-01"}
+        )
+
+    return 0
 
 
 # ==================================================
@@ -238,8 +263,9 @@ if not isinstance(user, dict):
     st.rerun()
 
 
-role = user.get("role", "")
+role = str(user.get("role") or "").lower().strip()
 user_email = user.get("email", "")
+
 
 if not role:
     st.error("User role not found. Contact Admin.")
@@ -637,6 +663,7 @@ if role == "admin":
             "💳"
         ),
 
+        # ADMIN GETS ONLY THE EXISTING ADMIN ↔ PM CHAT
         create_page(
             "pages/12_Project_Manager_Chat.py",
             nav_title("Project Manager Chat", chat_count),
@@ -656,6 +683,10 @@ if role == "admin":
         )
     ]
 
+
+# ==================================================
+# PROJECT MANAGER NAVIGATION
+# ==================================================
 
 elif role == "project_manager":
 
@@ -684,7 +715,11 @@ elif role == "project_manager":
         equals={"status": "Pending"}
     )
 
-    chat_count = get_chat_unread_count("project_manager")
+    # OLD ADMIN CHAT UNREAD COUNT
+    admin_chat_count = get_chat_unread_count("project_manager")
+
+    # NEW AGT-01 CHAT UNREAD COUNT
+    agt01_chat_count = get_agt01_chat_unread_count("project_manager")
 
     pages = [
 
@@ -749,13 +784,25 @@ elif role == "project_manager":
             "📦"
         ),
 
+        # EXISTING ADMIN ↔ PROJECT MANAGER CHAT
         create_page(
             "pages/12_Project_Manager_Chat.py",
-            nav_title("Admin Chat", chat_count),
+            nav_title("Admin Chat", admin_chat_count),
             "💬"
+        ),
+
+        # NEW AGT-01 ↔ PROJECT MANAGER CHAT
+        create_page(
+            "pages/19_AGT_01_Project_Manager_Chat.py",
+            nav_title("AGT-01 Chat", agt01_chat_count),
+            "🤖"
         )
     ]
 
+
+# ==================================================
+# CLIENT NAVIGATION
+# ==================================================
 
 elif role == "client":
 
@@ -777,23 +824,25 @@ elif role == "employee":
 
     agent_id = str(
         user.get("agent_id") or ""
-    ).upper()
+    ).upper().strip()
 
     if agent_id == "AGT-01":
 
+        agt01_chat_count = get_agt01_chat_unread_count("employee")
+
         pages = [
 
-            # FIRST PAGE - DEFAULT DASHBOARD
+            # AGT-01 LEAD GENERATOR
             create_page(
                 "pages/18_AGT_01_Lead_Generator.py",
                 "Lead Generator",
                 "🎯"
             ),
 
-            # SECOND PAGE - CHAT
+            # ONLY THE NEW AGT-01 ↔ PM CHAT
             create_page(
-                "pages/12_Project_Manager_Chat.py",
-                "Project Manager Chat",
+                "pages/19_AGT_01_Project_Manager_Chat.py",
+                nav_title("Project Manager Chat", agt01_chat_count),
                 "💬"
             )
         ]
@@ -809,6 +858,10 @@ elif role == "employee":
             )
         ]
 
+
+# ==================================================
+# UNKNOWN ROLE
+# ==================================================
 
 else:
 

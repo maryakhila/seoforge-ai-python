@@ -206,115 +206,166 @@ def public_home():
     st.markdown("""
     <style>
     .stApp {
-        background: radial-gradient(
-            circle at 15% 10%,
-            #24204d 0%,
-            #10152d 42%,
-            #080d1c 100%
-        );
+        background:
+            radial-gradient(circle at 15% 5%, #30245f 0%, transparent 35%),
+            linear-gradient(135deg, #080d1c 0%, #111936 55%, #1b1234 100%);
     }
 
     .block-container {
         max-width: 1180px;
-        padding-top: 1.5rem;
+        padding-top: 1.2rem;
+        padding-bottom: 3rem;
+    }
+
+    .brand-title {
+        color: #ffffff;
+        font-size: 27px;
+        font-weight: 850;
+        letter-spacing: -1px;
+        padding-top: 5px;
+    }
+
+    .brand-subtitle {
+        color: #aaa9d0;
+        font-size: 11px;
+        letter-spacing: 2px;
     }
 
     .hero-box {
-        padding: 75px 28px 65px;
-        border-radius: 24px;
+        padding: 85px 25px 75px;
+        border-radius: 25px;
         text-align: center;
-        background: linear-gradient(
-            120deg,
-            rgba(28,43,86,.96),
-            rgba(69,35,111,.94)
-        );
-        border: 1px solid rgba(173,145,255,.35);
-        box-shadow: 0 18px 60px rgba(0,0,0,.25);
-    }
-
-    .hero-box h1 {
-        color: #fff;
-        font-size: clamp(36px, 5vw, 58px);
-        line-height: 1.12;
-        font-weight: 800;
-    }
-
-    .hero-box p {
-        color: #d7d9f4;
-        font-size: 18px;
-        max-width: 760px;
-        margin: 18px auto;
+        background: linear-gradient(120deg, #192b55, #45246f);
+        border: 1px solid rgba(190,160,255,.35);
+        box-shadow: 0 20px 65px rgba(0,0,0,.35);
+        margin-top: 22px;
     }
 
     .eyebrow {
-        color: #c4a8ff;
+        color: #d0b4ff;
         letter-spacing: 3px;
         font-size: 12px;
-        font-weight: 700;
+        font-weight: 800;
+        margin-bottom: 22px;
+    }
+
+    .hero-box h1 {
+        color: white;
+        font-size: clamp(36px, 5vw, 62px);
+        line-height: 1.12;
+        font-weight: 850;
+        margin: 0;
+    }
+
+    .hero-box h1 span {
+        color: #c5a2ff;
+    }
+
+    .hero-box p {
+        color: #d8d9ef;
+        font-size: 18px;
+        max-width: 720px;
+        margin: 24px auto 0;
+        line-height: 1.7;
     }
 
     .section-heading {
         text-align: center;
-        color: #fff;
+        color: white;
         font-size: 32px;
-        font-weight: 750;
-        margin: 25px 0 8px;
+        font-weight: 800;
+        margin-top: 55px;
+        margin-bottom: 8px;
     }
 
     .section-sub {
         text-align: center;
         color: #b9bfd8;
-        margin-bottom: 25px;
+        margin-bottom: 28px;
     }
 
     .feature-card {
-        background: rgba(25,31,61,.9);
-        border: 1px solid #353d69;
-        border-radius: 16px;
-        padding: 22px;
-        min-height: 170px;
-        margin-bottom: 12px;
+        background: rgba(25,31,61,.95);
+        border: 1px solid #41436f;
+        border-radius: 17px;
+        padding: 24px;
+        min-height: 175px;
+        margin-bottom: 15px;
     }
 
     .feature-card h3 {
-        color: #c5adff;
+        color: #c9adff;
         font-size: 19px;
     }
 
     .feature-card p {
         color: #c3c9df;
         font-size: 14px;
+        line-height: 1.6;
     }
 
     .step-card {
         text-align: center;
         background: #171d3a;
-        border: 1px solid #3b3d70;
-        border-radius: 14px;
-        padding: 18px 8px;
+        border: 1px solid #454477;
+        border-radius: 15px;
+        padding: 20px 8px;
     }
 
     .step-card h3 {
-        color: #c5adff;
+        color: #c5a2ff;
+        font-size: 27px;
     }
 
     .step-card p {
         color: #e1e3f2;
+        font-weight: 600;
+    }
+
+    [data-testid="stForm"] {
+        background: rgba(25,31,61,.8);
+        border: 1px solid #41436f;
+        border-radius: 18px;
+        padding: 25px;
+    }
+
+    .stButton > button {
+        border-radius: 10px;
+        font-weight: 700;
+        min-height: 43px;
+    }
+
+    @media (max-width: 700px) {
+        .hero-box {
+            padding: 55px 15px;
+        }
+
+        .hero-box p {
+            font-size: 15px;
+        }
+
+        .section-heading {
+            font-size: 26px;
+        }
     }
     </style>
     """, unsafe_allow_html=True)
 
     # HEADER
 
-    left, middle, right = st.columns([3, 5, 2])
+    left, right = st.columns([5, 1.5])
 
     with left:
-        st.markdown("## 🚀 SEOForge AI")
+        st.markdown("""
+        <div class="brand-title">🚀 SEOForge AI</div>
+        <div class="brand-subtitle">INTELLIGENT SEO AGENCY PLATFORM</div>
+        """, unsafe_allow_html=True)
 
     with right:
-
         if st.button(
             "🔐 Login",
+            key="public_top_login",
+            type="primary",
             use_container_width=True
         ):
             st.session_state.show_login = True
@@ -332,26 +383,26 @@ def public_home():
 
         <h1>
             Grow Your Business With<br>
-            AI-Powered SEO
+            <span>AI-Powered SEO</span>
         </h1>
 
         <p>
             Smarter SEO. Better Rankings. Measurable Growth.
             <br>
             Plan, manage and monitor your digital growth
-            in one place.
+            with one intelligent workspace.
         </p>
     </div>
     """, unsafe_allow_html=True)
 
-    _, center, _ = st.columns([2, 2, 2])
+    _, center, _ = st.columns([1, 2, 1])
 
     with center:
-
         if st.button(
             "Explore Your SEO Growth →",
             type="primary",
-            use_container_width=True
+            use_container_width=True,
+            key="hero_login"
         ):
             st.session_state.show_login = True
             st.rerun()
@@ -370,12 +421,19 @@ def public_home():
         unsafe_allow_html=True
     )
 
-    st.write(
-        "SEOForge AI is an SEO agency management platform "
-        "that brings project planning, task coordination, "
-        "progress monitoring and client communication "
-        "together in one workspace."
-    )
+    st.markdown("""
+    <div style="
+        color:#d5d9ec;
+        text-align:center;
+        max-width:850px;
+        margin:auto;
+        line-height:1.9;
+    ">
+        SEOForge AI is an SEO agency management platform that
+        brings project planning, task coordination, progress
+        monitoring and client communication together in one place.
+    </div>
+    """, unsafe_allow_html=True)
 
     # SERVICES
 
@@ -386,7 +444,7 @@ def public_home():
 
     st.markdown(
         '<div class="section-sub">'
-        'A complete set of services to strengthen your online visibility.'
+        'Everything you need to strengthen your online visibility.'
         '</div>',
         unsafe_allow_html=True
     )
@@ -421,9 +479,7 @@ def public_home():
     cols = st.columns(3)
 
     for i, (heading, description) in enumerate(services):
-
         with cols[i % 3]:
-
             st.markdown(
                 f"""
                 <div class="feature-card">
@@ -459,9 +515,7 @@ def public_home():
     ]
 
     for col, (number, label) in zip(steps, workflow):
-
         with col:
-
             st.markdown(
                 f"""
                 <div class="step-card">
@@ -481,24 +535,19 @@ def public_home():
 
     st.markdown(
         '<div class="section-sub">'
-        'Tell us about your business and what you want to achieve.'
+        'Tell us about your business and your SEO goals.'
         '</div>',
         unsafe_allow_html=True
     )
 
-    with st.form(
-        "public_contact_form",
-        clear_on_submit=True
-    ):
+    submitted = False
+
+    with st.form("public_contact_form", clear_on_submit=True):
 
         name = st.text_input("Your Name")
         email = st.text_input("Your Email")
         subject = st.text_input("Subject")
-
-        message = st.text_area(
-            "Your Message",
-            height=130
-        )
+        message = st.text_area("Your Message", height=130)
 
         submitted = st.form_submit_button(
             "Send Message",
@@ -508,40 +557,24 @@ def public_home():
 
     if submitted:
 
-        if (
-            not name.strip()
-            or not email.strip()
-            or not message.strip()
-        ):
-
-            st.warning(
-                "Please fill in your name, email and message."
-            )
+        if not name.strip() or not email.strip() or not message.strip():
+            st.warning("Please fill in your name, email and message.")
 
         elif (
             "@" not in email
             or "." not in email.rsplit("@", 1)[-1]
         ):
-
             st.warning("Please enter a valid email address.")
 
         else:
-
             try:
-
                 supabase = get_supabase_client()
 
                 if supabase is None:
-
-                    st.error(
-                        "Contact form is temporarily unavailable."
-                    )
+                    st.error("Contact form is temporarily unavailable.")
 
                 else:
-
-                    supabase.table(
-                        "contact_messages"
-                    ).insert({
+                    supabase.table("contact_messages").insert({
                         "name": name.strip(),
                         "email": email.strip(),
                         "subject": subject.strip(),
@@ -553,31 +586,26 @@ def public_home():
                     )
 
             except Exception as e:
-
-                st.error(
-                    f"Could not send your message: {e}"
-                )
+                st.error(f"Could not send your message: {e}")
 
     # FOOTER
 
     st.divider()
 
-    st.markdown(
-        """
-        <div style="
-            text-align:center;
-            color:#aeb5d0;
-            padding:20px
-        ">
-            🚀 <b>SEOForge AI</b>
-            <br>
-            Smarter SEO. Better Rankings. Measurable Growth.
-            <br>
-            © 2026 SEOForge AI
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div style="
+        text-align:center;
+        color:#aeb5d0;
+        padding:25px;
+        line-height:2;
+    ">
+        🚀 <b>SEOForge AI</b>
+        <br>
+        Smarter SEO. Better Rankings. Measurable Growth.
+        <br>
+        © 2026 SEOForge AI
+    </div>
+    """, unsafe_allow_html=True)
 
 
 # ==================================================
@@ -614,33 +642,25 @@ def login_screen():
     ):
 
         if not email or not password:
-
             st.warning("Please enter email and password.")
 
         else:
-
             try:
-
                 user, error = login_user(email, password)
 
                 if error:
-
                     st.error(error)
 
                 elif isinstance(user, dict):
-
                     st.session_state.user = user
                     st.session_state.logged_in = True
                     st.session_state.show_login = False
-
                     st.rerun()
 
                 else:
-
                     st.error("Invalid login response.")
 
             except Exception as e:
-
                 st.error(f"Login failed: {e}")
 
 
@@ -867,7 +887,6 @@ def client_dashboard():
             return response.data or []
 
         except Exception as e:
-
             st.error(f"Could not load {table_name}: {e}")
             return []
 
@@ -889,7 +908,6 @@ def client_dashboard():
         tasks = task_response.data or []
 
     except Exception as e:
-
         tasks = []
         st.warning(f"Could not load project tasks: {e}")
 
@@ -910,13 +928,10 @@ def client_dashboard():
     total_tasks = len(tasks)
 
     if total_tasks > 0:
-
         overall_progress = int(
             completed_tasks / total_tasks * 100
         )
-
     else:
-
         overall_progress = 0
 
     # WELCOME
@@ -1032,7 +1047,6 @@ def client_dashboard():
                 )
 
     else:
-
         st.info("No projects assigned yet.")
 
     st.divider()
@@ -1068,7 +1082,6 @@ def client_dashboard():
                     )
 
     else:
-
         st.info("No deliverables available yet.")
 
     st.divider()
@@ -1126,7 +1139,6 @@ def client_dashboard():
         )
 
     else:
-
         st.info("No billing records available.")
 
     st.divider()
@@ -1140,7 +1152,7 @@ def client_dashboard():
 
 
 # ==================================================
-# EMPLOYEE PLACEHOLDER
+# EMPLOYEE DASHBOARD
 # ==================================================
 
 def employee_dashboard():
@@ -1184,7 +1196,6 @@ def shared_generated_leads_page():
         leads = response.data or []
 
     except Exception as e:
-
         st.error(f"Could not load generated leads: {e}")
         return
 
@@ -1303,7 +1314,6 @@ def shared_generated_leads_page():
         )
 
     else:
-
         st.info("No leads match your search or filter.")
 
     st.caption(
@@ -1513,7 +1523,7 @@ elif role == "client":
 
 
 # ==================================================
-# AI EMPLOYEE NAVIGATION
+# EMPLOYEE NAVIGATION
 # ==================================================
 
 elif role == "employee":

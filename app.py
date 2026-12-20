@@ -1458,8 +1458,14 @@ if role == "admin":
             nav_title("Notifications", unread_notifications),
             "🔔"
         ),
-        create_page("pages/10_Settings.py", "Settings", "⚙️")
-    ]
+        
+create_page("pages/10_Settings.py", "Settings", "⚙️"),
+create_page(
+    "pages/8_Gmail_Integration.py",
+    "Gmail Integration",
+    "📧"
+)
+]
 
 
 elif role == "project_manager":

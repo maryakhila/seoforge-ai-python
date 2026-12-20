@@ -465,16 +465,6 @@ def public_home():
             WELCOME TO SEOFORGE AI
         </div>
 
-        <h1>
-            Grow Your Business<br>
-            <span>With Smarter SEO</span>
-        </h1>
-
-        <p>
-            Your all-in-one SEO agency management platform.
-            Plan projects, coordinate your team, track progress
-            and improve your online visibility — all in one place.
-        </p>
     </div>
     """, unsafe_allow_html=True)
 

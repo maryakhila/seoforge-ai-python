@@ -115,5 +115,5 @@ def integration_status():
 
         return "Not connected — Gmail authorization required."
 
-    except Exception:
-        return "Not connected — Gmail secrets missing."
+    except Exception as e:
+    return f"Not connected — Error: {e}"

@@ -1625,7 +1625,8 @@ pg = st.navigation(
     position="sidebar"
 )
 
-pg.run()pg = st.navigation(pages, position="sidebar")
+pg = st.navigation(pages, position="sidebar")
+pg.run()
 
 # Gmail OAuth Callback
 params = st.query_params

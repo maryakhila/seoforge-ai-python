@@ -1652,4 +1652,4 @@ if "code" in params and "state" in params:
     except Exception as e:
         st.error(f"Gmail authorization failed: {e}")
 
-pg.run()
+

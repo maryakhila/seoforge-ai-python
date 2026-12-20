@@ -33,6 +33,10 @@ def get_oauth_config():
 def create_auth_url():
     redirect_uri = st.secrets["gmail"]["redirect_uri"]
 
+    supabase = get_supabase_client()
+    if supabase is None:
+        raise RuntimeError("Supabase connection is not configured.")
+
     flow = Flow.from_client_config(
         get_oauth_config(),
         scopes=SCOPES,
@@ -45,30 +49,41 @@ def create_auth_url():
         include_granted_scopes="true"
     )
 
-    st.session_state["gmail_oauth_state"] = state
-    st.session_state["gmail_oauth_code_verifier"] = flow.code_verifier
+    code_verifier = flow.code_verifier
+
+    if not code_verifier:
+        raise RuntimeError("OAuth code verifier was not generated.")
+
+    supabase.table("gmail_oauth_states").insert({
+        "state": state,
+        "code_verifier": code_verifier
+    }).execute()
 
     return url
 
 
 
-
-
 def complete_auth(code, state):
-    saved_state = st.session_state.get("gmail_oauth_state")
-    code_verifier = st.session_state.get(
-        "gmail_oauth_code_verifier"
+    supabase = get_supabase_client()
+
+    if supabase is None:
+        raise RuntimeError("Supabase connection is not configured.")
+
+    response = (
+        supabase.table("gmail_oauth_states")
+        .select("state, code_verifier")
+        .eq("state", state)
+        .limit(1)
+        .execute()
     )
 
-    if not saved_state or state != saved_state:
+    if not response.data:
         raise ValueError(
-            "OAuth session expired. Please click Connect Gmail again."
+            "OAuth session expired. Please connect Gmail again."
         )
 
-    if not code_verifier:
-        raise ValueError(
-            "OAuth code verifier missing. Please reconnect Gmail."
-        )
+    saved = response.data[0]
+    code_verifier = saved["code_verifier"]
 
     flow = Flow.from_client_config(
         get_oauth_config(),
@@ -83,7 +98,15 @@ def complete_auth(code, state):
     credentials = flow.credentials
 
     if not credentials.refresh_token:
-        raise ValueError("Refresh token not received")
+        raise ValueError("Refresh token not received.")
+
+    # Delete the one-time OAuth state after successful verification.
+    (
+        supabase.table("gmail_oauth_states")
+        .delete()
+        .eq("state", state)
+        .execute()
+    )
 
     return credentials.refresh_token
 

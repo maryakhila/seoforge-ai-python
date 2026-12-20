@@ -203,168 +203,60 @@ def do_logout():
 
 def public_home():
 
-    st.markdown("""
-    <style>
-    .stApp {
-        background:
-            radial-gradient(circle at 15% 5%, #30245f 0%, transparent 35%),
-            linear-gradient(135deg, #080d1c 0%, #111936 55%, #1b1234 100%);
-    }
+    /* Remove Streamlit's white top header */
+header[data-testid="stHeader"] {
+    display: none !important;
+    height: 0 !important;
+}
 
-    .block-container {
-        max-width: 1180px;
-        padding-top: 1.2rem;
-        padding-bottom: 3rem;
-    }
+[data-testid="stToolbar"] {
+    display: none !important;
+}
 
-    .brand-title {
-        color: #ffffff;
-        font-size: 27px;
-        font-weight: 850;
-        letter-spacing: -1px;
-        padding-top: 5px;
-    }
+#MainMenu {
+    visibility: hidden;
+}
 
-    .brand-subtitle {
-        color: #aaa9d0;
-        font-size: 11px;
-        letter-spacing: 2px;
-    }
+footer {
+    visibility: hidden;
+}
 
-    .hero-box {
-        padding: 85px 25px 75px;
-        border-radius: 25px;
-        text-align: center;
-        background: linear-gradient(120deg, #192b55, #45246f);
-        border: 1px solid rgba(190,160,255,.35);
-        box-shadow: 0 20px 65px rgba(0,0,0,.35);
-        margin-top: 22px;
-    }
+/* Remove excess top space */
+[data-testid="stAppViewContainer"] {
+    background: #080d1c !important;
+}
 
-    .eyebrow {
-        color: #d0b4ff;
-        letter-spacing: 3px;
-        font-size: 12px;
-        font-weight: 800;
-        margin-bottom: 22px;
-    }
+[data-testid="stAppViewBlockContainer"] {
+    padding-top: 1rem !important;
+    padding-bottom: 3rem !important;
+}
 
-    .hero-box h1 {
-        color: white;
-        font-size: clamp(36px, 5vw, 62px);
-        line-height: 1.12;
-        font-weight: 850;
-        margin: 0;
-    }
+/* Use full page width */
+.block-container {
+    max-width: 100% !important;
+    padding-left: 5% !important;
+    padding-right: 5% !important;
+}
 
-    .hero-box h1 span {
-        color: #c5a2ff;
-    }
+/* Navy and purple background */
+.stApp {
+    background:
+        radial-gradient(circle at 15% 10%, #30245f 0%, transparent 35%),
+        linear-gradient(135deg, #080d1c, #111936 55%, #1b1234) !important;
+}
 
-    .hero-box p {
-        color: #d8d9ef;
-        font-size: 18px;
-        max-width: 720px;
-        margin: 24px auto 0;
-        line-height: 1.7;
-    }
-
-    .section-heading {
-        text-align: center;
-        color: white;
-        font-size: 32px;
-        font-weight: 800;
-        margin-top: 55px;
-        margin-bottom: 8px;
-    }
-
-    .section-sub {
-        text-align: center;
-        color: #b9bfd8;
-        margin-bottom: 28px;
-    }
-
-    .feature-card {
-        background: rgba(25,31,61,.95);
-        border: 1px solid #41436f;
-        border-radius: 17px;
-        padding: 24px;
-        min-height: 175px;
-        margin-bottom: 15px;
-    }
-
-    .feature-card h3 {
-        color: #c9adff;
-        font-size: 19px;
-    }
-
-    .feature-card p {
-        color: #c3c9df;
-        font-size: 14px;
-        line-height: 1.6;
-    }
-
-    .step-card {
-        text-align: center;
-        background: #171d3a;
-        border: 1px solid #454477;
-        border-radius: 15px;
-        padding: 20px 8px;
-    }
-
-    .step-card h3 {
-        color: #c5a2ff;
-        font-size: 27px;
-    }
-
-    .step-card p {
-        color: #e1e3f2;
-        font-weight: 600;
-    }
-
-    [data-testid="stForm"] {
-        background: rgba(25,31,61,.8);
-        border: 1px solid #41436f;
-        border-radius: 18px;
-        padding: 25px;
-    }
-
-    .stButton > button {
-        border-radius: 10px;
-        font-weight: 700;
-        min-height: 43px;
-    }
-
-    /* Make the public website Login button easy to notice */
-    .st-key-public_top_login button {
-        background: linear-gradient(90deg, #7556dc, #9b65e8);
-        color: #ffffff;
-        border: 1px solid #c5a2ff;
-        border-radius: 12px;
-        font-weight: 800;
-        min-height: 48px;
-        box-shadow: 0 5px 18px rgba(117, 86, 220, .35);
-    }
-
-    .st-key-public_top_login button:hover {
-        border-color: #ffffff;
-        color: #ffffff;
-        background: linear-gradient(90deg, #8868ed, #aa75f2);
-    }
-
-    @media (max-width: 700px) {
-        .hero-box {
-            padding: 55px 15px;
-        }
-
-        .hero-box p {
-            font-size: 15px;
-        }
-
-        .section-heading {
-            font-size: 26px;
-        }
-    }
+/* Make the hero section attractive */
+.hero-box {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 100px 25px;
+    border-radius: 24px;
+    text-align: center;
+    background: linear-gradient(120deg, #192b55, #45246f);
+    border: 1px solid rgba(190,160,255,.35);
+    box-shadow: 0 20px 65px rgba(0,0,0,.35);
+    margin-top: 15px;
+}
     </style>
     """, unsafe_allow_html=True)
 

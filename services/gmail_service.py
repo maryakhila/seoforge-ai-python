@@ -28,11 +28,14 @@ def get_oauth_config():
     }
 
 
+
 def create_auth_url():
+    redirect_uri = st.secrets["gmail"]["redirect_uri"]
+
     flow = Flow.from_client_config(
         get_oauth_config(),
         scopes=SCOPES,
-        redirect_uri=st.secrets["gmail"]["redirect_uri"]
+        redirect_uri=redirect_uri
     )
 
     url, state = flow.authorization_url(
@@ -43,6 +46,7 @@ def create_auth_url():
 
     st.session_state["gmail_oauth_state"] = state
     return url
+
 
 
 def complete_auth(code, state):

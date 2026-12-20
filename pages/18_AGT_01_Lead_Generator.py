@@ -21,8 +21,8 @@ st.caption("AI Employee Dashboard")
 
 # Chat with Project Manager
 st.page_link(
-    "pages/12_Project_Manager_Chat.py",
-    label="💬 Chat with Project Manager",
+    "pages/20_Common_Messages.py",
+    label="💬 Common Messages",
     icon="💬"
 )
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from services.auth_service import login_user, logout_user
 from services.gemini_service import is_gemini_configured
 from services.supabase_service import get_supabase_client
-
+from services.gmail_service import complete_auth
 
 # ==================================================
 # PAGE CONFIG
@@ -1624,5 +1624,31 @@ pg = st.navigation(
     pages,
     position="sidebar"
 )
+
+pg.run()pg = st.navigation(pages, position="sidebar")
+
+# Gmail OAuth Callback
+params = st.query_params
+
+if "code" in params and "state" in params:
+    try:
+        token = complete_auth(
+            params["code"],
+            params["state"]
+        )
+
+        st.success("Gmail authorization successful!")
+
+        st.warning(
+            "Copy this refresh token into Streamlit Secrets "
+            "under [gmail] as refresh_token."
+        )
+
+        st.code(token)
+
+        st.query_params.clear()
+
+    except Exception as e:
+        st.error(f"Gmail authorization failed: {e}")
 
 pg.run()

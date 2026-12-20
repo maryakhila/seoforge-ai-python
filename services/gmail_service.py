@@ -115,11 +115,27 @@ def complete_auth(code, state):
 
 
 def get_gmail_service():
+    supabase = get_supabase_client()
+
+    if supabase is None:
+        raise RuntimeError("Supabase connection is not configured.")
+
+    response = (
+        supabase.table("gmail_integrations")
+        .select("refresh_token")
+        .eq("id", 1)
+        .limit(1)
+        .execute()
+    )
+
+    if not response.data:
+        raise ValueError("Gmail is not connected. Connect Gmail first.")
+
     config = st.secrets["gmail"]
 
     credentials = Credentials(
         token=None,
-        refresh_token=config["refresh_token"],
+        refresh_token=response.data[0]["refresh_token"],
         token_uri="https://oauth2.googleapis.com/token",
         client_id=config["client_id"],
         client_secret=config["client_secret"],

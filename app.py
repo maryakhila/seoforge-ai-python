@@ -1535,7 +1535,12 @@ elif role == "project_manager":
             "pages/20_Common_Messages.py",
             nav_title("Messages", common_unread),
             "💬"
-        )
+        ),
+        create_page(
+    "pages/8_Gmail_Integration.py",
+    "Gmail Integration",
+    "📧"
+)
     ]
 
 

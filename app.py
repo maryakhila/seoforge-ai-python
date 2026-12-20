@@ -675,6 +675,27 @@ def login_screen():
         max-width: 650px;
         padding-top: 3rem;
     }
+
+    /* Make login-page headings and field labels clearly visible */
+    [data-testid="stAppViewContainer"] h1,
+    [data-testid="stAppViewContainer"] h2,
+    [data-testid="stAppViewContainer"] h3,
+    [data-testid="stAppViewContainer"] p,
+    [data-testid="stAppViewContainer"] label,
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stMarkdownContainer"] p {
+        color: #ffffff !important;
+    }
+
+    /* Keep helper text readable as well */
+    [data-testid="stCaptionContainer"] {
+        color: #e2e4f0 !important;
+    }
+
+    /* Divider should remain visible on the dark background */
+    [data-testid="stDivider"] {
+        border-color: rgba(220, 210, 255, 0.35) !important;
+    }
     </style>
     """, unsafe_allow_html=True)
 

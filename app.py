@@ -1633,21 +1633,16 @@ params = st.query_params
 
 if "code" in params and "state" in params:
     try:
-        token = complete_auth(
+        token_status = complete_auth(
             params["code"],
             params["state"]
         )
 
         st.success("Gmail authorization successful!")
-
-        st.warning(
-            "Copy this refresh token into Streamlit Secrets "
-            "under [gmail] as refresh_token."
-        )
-
-        st.code(token)
+        st.success("Gmail account connected and saved securely.")
 
         st.query_params.clear()
+        st.rerun()
 
     except Exception as e:
         st.error(f"Gmail authorization failed: {e}")

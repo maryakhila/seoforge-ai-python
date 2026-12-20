@@ -29,6 +29,7 @@ def get_oauth_config():
 
 
 
+
 def create_auth_url():
     redirect_uri = st.secrets["gmail"]["redirect_uri"]
 
@@ -45,7 +46,10 @@ def create_auth_url():
     )
 
     st.session_state["gmail_oauth_state"] = state
+    st.session_state["gmail_oauth_code_verifier"] = flow.code_verifier
+
     return url
+
 
 
 

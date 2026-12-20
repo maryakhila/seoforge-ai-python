@@ -2,7 +2,7 @@ name: SEOForge Daily Employee Report
 
 on:
   schedule:
-    - cron: "0 16 * * *"
+   - cron: "0 15,16 * * *"
   workflow_dispatch:
 
 jobs:

@@ -171,11 +171,23 @@ def send_email(to_email, subject, body):
 
 def integration_status():
     try:
-        if st.secrets["gmail"].get("refresh_token"):
-            return "Connected — Gmail credentials configured."
+        supabase = get_supabase_client()
 
-        return "Not connected — Gmail authorization required."
+        if supabase is None:
+            return "Not connected — Supabase unavailable."
+
+        response = (
+            supabase.table("gmail_integrations")
+            .select("id")
+            .eq("id", 1)
+            .limit(1)
+            .execute()
+        )
+
+        if response.data:
+            return "Connected — Gmail account successfully linked."
+
+        return "Not connected — Please connect Gmail."
 
     except Exception as e:
-        return f"Not connected — Error: {e}"
-
+        return f"Connection status error: {e}"

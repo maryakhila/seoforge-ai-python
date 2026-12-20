@@ -201,7 +201,7 @@ def public_home():
     }
 
     [data-testid="stAppViewBlockContainer"] {
-        padding-top: 0.8rem !important;
+        padding-top: 0 !important;
         padding-bottom: 3rem !important;
     }
 
@@ -462,18 +462,18 @@ def public_home():
     st.markdown("""
     <div class="hero-box">
         <div class="hero-eyebrow">
-            INTELLIGENT SEO AGENCY PLATFORM
+            WELCOME TO SEOFORGE AI
         </div>
 
         <h1>
-            Smarter SEO.<br>
-            <span>Stronger Growth.</span>
+            Grow Your Business<br>
+            <span>With Smarter SEO</span>
         </h1>
 
         <p>
-            One intelligent workspace to plan SEO projects,
-            coordinate teams, track progress and deliver
-            measurable business growth.
+            Your all-in-one SEO agency management platform.
+            Plan projects, coordinate your team, track progress
+            and improve your online visibility — all in one place.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -1084,8 +1084,108 @@ def client_dashboard():
 
 def employee_dashboard():
 
-    st.title("🤖 AI Employee Dashboard")
-    st.info("AI Employee Dashboard is not implemented yet.")
+    st.title("👤 Employee Dashboard")
+    current_user = st.session_state.get("user") or {}
+    agent_id = str(current_user.get("agent_id") or "").upper().strip()
+
+    if not agent_id:
+        st.error("Your employee ID is not linked to this account. Please contact Admin.")
+        return
+
+    supabase = get_supabase_client()
+    if supabase is None:
+        st.error("Database connection unavailable.")
+        return
+
+    st.caption(f"Assigned employee ID: {agent_id}")
+    st.write("View your assigned tasks and update their status below.")
+    st.divider()
+
+    try:
+        response = (
+            supabase.table("agent_tasks")
+            .select("*")
+            .eq("agent_id", agent_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        tasks = response.data or []
+    except Exception as e:
+        st.error(f"Could not load your tasks: {e}")
+        return
+
+    if not tasks:
+        st.info("No tasks have been assigned to you yet.")
+        return
+
+    completed = sum(
+        1 for task in tasks
+        if str(task.get("status") or "").lower() in ["completed", "done", "approved"]
+    )
+    in_progress = sum(
+        1 for task in tasks
+        if str(task.get("status") or "").lower() == "in progress"
+    )
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Total Assigned Tasks", len(tasks))
+    c2.metric("In Progress", in_progress)
+    c3.metric("Completed", completed)
+
+    st.divider()
+    status_options = ["Pending", "In Progress", "Completed", "Failed"]
+
+    for index, task in enumerate(tasks):
+        task_id = str(task.get("task_id") or "")
+        title = task.get("title") or "Untitled Task"
+        current_status = str(task.get("status") or "Pending")
+
+        with st.container(border=True):
+            st.markdown(f"**{title}**")
+            st.caption(f"Task ID: {task_id}  •  Priority: {task.get('priority') or 'Normal'}")
+
+            if task.get("description"):
+                st.write(task["description"])
+
+            if current_status not in status_options:
+                options = status_options + [current_status]
+            else:
+                options = status_options
+
+            selected_status = st.selectbox(
+                "Task Status",
+                options,
+                index=options.index(current_status),
+                key=f"employee_task_status_{agent_id}_{index}"
+            )
+
+            if st.button(
+                "Save Status",
+                key=f"employee_save_task_{agent_id}_{index}",
+                type="primary"
+            ):
+                if not task_id:
+                    st.error("This task has no task ID and cannot be updated.")
+                    continue
+
+                updates = {"status": selected_status}
+                if selected_status == "In Progress" and not task.get("started_at"):
+                    updates["started_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+                if selected_status == "Completed":
+                    updates["completed_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+
+                try:
+                    (
+                        supabase.table("agent_tasks")
+                        .update(updates)
+                        .eq("task_id", task_id)
+                        .eq("agent_id", agent_id)
+                        .execute()
+                    )
+                    st.success("Task status saved.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Could not update task status: {e}")
 
 
 # ==================================================
@@ -1391,6 +1491,12 @@ elif role == "employee":
 
     if agent_id == "AGT-01":
         pages = [
+            st.Page(
+                employee_dashboard,
+                title="My Tasks",
+                icon="📋",
+                default=True
+            ),
             create_page(
                 "pages/18_AGT_01_Lead_Generator.py",
                 "Lead Generator",
@@ -1407,7 +1513,7 @@ elif role == "employee":
         pages = [
             st.Page(
                 employee_dashboard,
-                title="AI Employee Dashboard",
+                title="My Tasks",
                 icon="🤖",
                 default=True
             ),

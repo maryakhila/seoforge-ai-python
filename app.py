@@ -194,10 +194,10 @@ def do_logout():
 
 
 # ==================================================
-# LOGIN
+# LOGIN PAGE
 # ==================================================
 
-if not st.session_state.logged_in:
+def login_screen():
 
     st.title("🚀 SEOForge AI")
 
@@ -243,6 +243,25 @@ if not st.session_state.logged_in:
             except Exception as e:
                 st.error(f"Login failed: {e}")
 
+
+# ==================================================
+# HIDE ALL NAVIGATION BEFORE LOGIN
+# ==================================================
+
+if not st.session_state.logged_in:
+
+    login_navigation = st.navigation(
+        [
+            st.Page(
+                login_screen,
+                title="Login",
+                icon="🔐"
+            )
+        ],
+        position="hidden"
+    )
+
+    login_navigation.run()
     st.stop()
 
 
@@ -415,9 +434,7 @@ def client_dashboard():
         st.error("Database connection unavailable.")
         return
 
-    # ----------------------------------------------
     # LOAD CLIENT DATA
-    # ----------------------------------------------
 
     def load_client_data(table_name):
 
@@ -439,9 +456,7 @@ def client_dashboard():
     deliverables = load_client_data("deliverables")
     invoices = load_client_data("billing_records")
 
-    # ----------------------------------------------
     # LOAD CLIENT TASKS
-    # ----------------------------------------------
 
     try:
 
@@ -459,9 +474,7 @@ def client_dashboard():
         tasks = []
         st.warning(f"Could not load project tasks: {e}")
 
-    # ----------------------------------------------
     # CALCULATE OVERALL PROGRESS
-    # ----------------------------------------------
 
     completed_statuses = [
         "completed",
@@ -478,18 +491,13 @@ def client_dashboard():
     total_tasks = len(tasks)
 
     if total_tasks > 0:
-
         overall_progress = int(
             completed_tasks / total_tasks * 100
         )
-
     else:
-
         overall_progress = 0
 
-    # ----------------------------------------------
     # WELCOME
-    # ----------------------------------------------
 
     st.markdown(
         f"### Welcome, {current_user.get('full_name') or 'Client'}!"
@@ -502,9 +510,7 @@ def client_dashboard():
 
     st.divider()
 
-    # ----------------------------------------------
     # NEXT PROJECT DEADLINE
-    # ----------------------------------------------
 
     deadlines = [
         str(project.get("deadline"))
@@ -516,39 +522,20 @@ def client_dashboard():
         min(deadlines) if deadlines else "Not scheduled"
     )
 
-    # ----------------------------------------------
     # DASHBOARD SUMMARY
-    # ----------------------------------------------
 
     st.subheader("📊 Dashboard Overview")
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "📁 Total Projects",
-        len(projects)
-    )
-
-    col2.metric(
-        "📦 Total Deliverables",
-        len(deliverables)
-    )
-
-    col3.metric(
-        "🧾 Total Invoices",
-        len(invoices)
-    )
-
-    col4.metric(
-        "📅 Next Deadline",
-        upcoming_deadline
-    )
+    col1.metric("📁 Total Projects", len(projects))
+    col2.metric("📦 Total Deliverables", len(deliverables))
+    col3.metric("🧾 Total Invoices", len(invoices))
+    col4.metric("📅 Next Deadline", upcoming_deadline)
 
     st.divider()
 
-    # ----------------------------------------------
     # OVERALL WORK PROGRESS
-    # ----------------------------------------------
 
     st.subheader("📈 Overall Working Progress")
 
@@ -577,9 +564,7 @@ def client_dashboard():
 
     st.divider()
 
-    # ----------------------------------------------
     # MY PROJECTS
-    # ----------------------------------------------
 
     st.subheader("📁 My Projects")
 
@@ -609,18 +594,14 @@ def client_dashboard():
                 info1, info2 = st.columns(2)
 
                 with info1:
-
                     st.caption("WORKING STATUS")
                     st.write(f"**{project_status}**")
 
                 with info2:
-
                     st.caption("PROJECT DEADLINE")
                     st.write(f"**{deadline}**")
 
-                st.caption(
-                    "Overall company task progress"
-                )
+                st.caption("Overall company task progress")
 
                 st.progress(overall_progress / 100)
 
@@ -629,14 +610,11 @@ def client_dashboard():
                 )
 
     else:
-
         st.info("No projects assigned yet.")
 
     st.divider()
 
-    # ----------------------------------------------
     # MY DELIVERABLES
-    # ----------------------------------------------
 
     st.subheader("📦 My Deliverables")
 
@@ -659,24 +637,19 @@ def client_dashboard():
                 )
 
                 if item.get("output_summary"):
-
                     st.write(item["output_summary"])
 
                 if item.get("live_url"):
-
                     st.markdown(
                         f"[🔗 View Deliverable]({item['live_url']})"
                     )
 
     else:
-
         st.info("No deliverables available yet.")
 
     st.divider()
 
-    # ----------------------------------------------
     # MY BILLING
-    # ----------------------------------------------
 
     st.subheader("💳 My Billing")
 
@@ -712,18 +685,13 @@ def client_dashboard():
         for item in invoices:
 
             invoice_rows.append({
-
                 "Invoice Number": item.get("invoice_number"),
-
                 "Description": item.get("description"),
-
                 "Amount": (
                     f"{item.get('currency') or 'EUR'} "
                     f"{item.get('amount') or 0}"
                 ),
-
                 "Status": item.get("status"),
-
                 "Due Date": item.get("due_date")
             })
 
@@ -734,14 +702,11 @@ def client_dashboard():
         )
 
     else:
-
         st.info("No billing records available.")
 
     st.divider()
 
-    # ----------------------------------------------
     # COMMON MESSAGES
-    # ----------------------------------------------
 
     st.info(
         "💬 For questions or updates, "
@@ -913,7 +878,6 @@ def shared_generated_leads_page():
         )
 
     else:
-
         st.info("No leads match your search or filter.")
 
     st.caption(

@@ -53,15 +53,29 @@ def create_auth_url():
 
 
 
+
 def complete_auth(code, state):
-    if state != st.session_state.get("gmail_oauth_state"):
-        raise ValueError("Invalid OAuth state")
+    saved_state = st.session_state.get("gmail_oauth_state")
+    code_verifier = st.session_state.get(
+        "gmail_oauth_code_verifier"
+    )
+
+    if not saved_state or state != saved_state:
+        raise ValueError(
+            "OAuth session expired. Please click Connect Gmail again."
+        )
+
+    if not code_verifier:
+        raise ValueError(
+            "OAuth code verifier missing. Please reconnect Gmail."
+        )
 
     flow = Flow.from_client_config(
         get_oauth_config(),
         scopes=SCOPES,
         state=state,
-        redirect_uri=st.secrets["gmail"]["redirect_uri"]
+        redirect_uri=st.secrets["gmail"]["redirect_uri"],
+        code_verifier=code_verifier
     )
 
     flow.fetch_token(code=code)
@@ -72,6 +86,7 @@ def complete_auth(code, state):
         raise ValueError("Refresh token not received")
 
     return credentials.refresh_token
+
 
 
 def get_gmail_service():

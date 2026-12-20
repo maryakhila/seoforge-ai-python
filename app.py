@@ -335,6 +335,23 @@ def public_home():
         min-height: 43px;
     }
 
+    /* Make the public website Login button easy to notice */
+    .st-key-public_top_login button {
+        background: linear-gradient(90deg, #7556dc, #9b65e8);
+        color: #ffffff;
+        border: 1px solid #c5a2ff;
+        border-radius: 12px;
+        font-weight: 800;
+        min-height: 48px;
+        box-shadow: 0 5px 18px rgba(117, 86, 220, .35);
+    }
+
+    .st-key-public_top_login button:hover {
+        border-color: #ffffff;
+        color: #ffffff;
+        background: linear-gradient(90deg, #8868ed, #aa75f2);
+    }
+
     @media (max-width: 700px) {
         .hero-box {
             padding: 55px 15px;
@@ -353,15 +370,18 @@ def public_home():
 
     # HEADER
 
-    left, right = st.columns([5, 1.5])
+    header_left, header_space, header_right = st.columns(
+        [5, 3, 2],
+        vertical_alignment="center"
+    )
 
-    with left:
+    with header_left:
         st.markdown("""
         <div class="brand-title">🚀 SEOForge AI</div>
         <div class="brand-subtitle">INTELLIGENT SEO AGENCY PLATFORM</div>
         """, unsafe_allow_html=True)
 
-    with right:
+    with header_right:
         if st.button(
             "🔐 Login",
             key="public_top_login",
@@ -382,15 +402,14 @@ def public_home():
         </div>
 
         <h1>
-            Grow Your Business With<br>
-            <span>AI-Powered SEO</span>
+            Smarter SEO.<br>
+            <span>Stronger Growth.</span>
         </h1>
 
         <p>
-            Smarter SEO. Better Rankings. Measurable Growth.
-            <br>
-            Plan, manage and monitor your digital growth
-            with one intelligent workspace.
+            One intelligent workspace to plan SEO projects,
+            coordinate teams, track progress and deliver
+            measurable business growth.
         </p>
     </div>
     """, unsafe_allow_html=True)

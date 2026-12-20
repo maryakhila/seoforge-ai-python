@@ -24,30 +24,7 @@ st.subheader("Connection Status")
 status = integration_status()
 st.info(status)
 
-# OAuth callback
-params = st.query_params
 
-if "code" in params and "state" in params:
-    try:
-        token = complete_auth(
-            params["code"],
-            params["state"]
-        )
-
-        st.success("Gmail authorization successful!")
-
-        st.warning(
-            "Copy this refresh token into Streamlit Secrets."
-        )
-
-        st.code(token)
-
-        st.query_params.clear()
-
-    except Exception as e:
-        st.error(f"Google authentication failed: {e}")
-
-st.divider()
 
 # Connect Gmail
 st.subheader("Connect Your Gmail")

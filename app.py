@@ -696,10 +696,25 @@ def login_screen():
     [data-testid="stDivider"] {
         border-color: rgba(220, 210, 255, 0.35) !important;
     }
+
+    /* Back to Website button: readable in normal and hover states */
+    .st-key-back_to_website button {
+        background: #19264a !important;
+        color: #ffffff !important;
+        border: 1px solid #8b70df !important;
+        border-radius: 10px !important;
+        font-weight: 750 !important;
+    }
+
+    .st-key-back_to_website button:hover {
+        background: #7556dc !important;
+        color: #ffffff !important;
+        border-color: #c5a2ff !important;
+    }
     </style>
     """, unsafe_allow_html=True)
 
-    if st.button("← Back to Website"):
+    if st.button("← Back to Website", key="back_to_website"):
         st.session_state.show_login = False
         st.rerun()
 

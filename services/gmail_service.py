@@ -108,6 +108,7 @@ def send_email(to_email, subject, body):
     ).execute()
 
 
+
 def integration_status():
     try:
         if st.secrets["gmail"].get("refresh_token"):
@@ -116,4 +117,5 @@ def integration_status():
         return "Not connected — Gmail authorization required."
 
     except Exception as e:
-    return f"Not connected — Error: {e}"
+        return f"Not connected — Error: {e}"
+

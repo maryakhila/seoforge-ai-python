@@ -366,13 +366,59 @@ def public_home():
         font-weight: 700;
     }
 
-    /* Contact form */
-    [data-testid="stForm"] {
-        background: rgba(25, 31, 61, 0.85);
-        border: 1px solid #41436f;
-        border-radius: 18px;
-        padding: 25px;
-    }
+   
+/* Contact form */
+[data-testid="stForm"] {
+    background: #171d3a !important;
+    border: 1px solid #7556dc !important;
+    border-radius: 18px;
+    padding: 25px;
+}
+
+/* Contact form labels */
+[data-testid="stForm"] label,
+[data-testid="stForm"] label p {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+
+/* Input field backgrounds */
+[data-testid="stForm"] [data-baseweb="input"] > div,
+[data-testid="stForm"] [data-baseweb="textarea"] > div {
+    background: #0d1530 !important;
+    border: 1px solid #62529b !important;
+    border-radius: 9px !important;
+}
+
+/* Input text */
+[data-testid="stForm"] input,
+[data-testid="stForm"] textarea {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    background: transparent !important;
+}
+
+/* Placeholder text */
+[data-testid="stForm"] input::placeholder,
+[data-testid="stForm"] textarea::placeholder {
+    color: #b8b8d0 !important;
+    -webkit-text-fill-color: #b8b8d0 !important;
+}
+
+/* Send Message button */
+[data-testid="stForm"] button {
+    background: #7556dc !important;
+    color: #ffffff !important;
+    border: 1px solid #c5a2ff !important;
+    border-radius: 10px !important;
+    font-weight: 750 !important;
+}
+
+[data-testid="stForm"] button:hover {
+    background: #936ce9 !important;
+    color: #ffffff !important;
+}
+
 
     /* Buttons */
     .stButton > button,

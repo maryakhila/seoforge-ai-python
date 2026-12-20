@@ -1460,11 +1460,7 @@ if role == "admin":
         ),
         
 create_page("pages/10_Settings.py", "Settings", "⚙️"),
-create_page(
-    "pages/8_Gmail_Integration.py",
-    "Gmail Integration",
-    "📧"
-)
+
 ]
 
 

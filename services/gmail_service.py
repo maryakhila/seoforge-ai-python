@@ -78,29 +78,31 @@ def complete_auth(code, state):
     )
 
     if not response.data:
-        raise ValueError(
-            "OAuth session expired. Please connect Gmail again."
-        )
+        raise ValueError("OAuth session expired. Please connect Gmail again.")
 
     saved = response.data[0]
-    code_verifier = saved["code_verifier"]
 
     flow = Flow.from_client_config(
         get_oauth_config(),
         scopes=SCOPES,
         state=state,
         redirect_uri=st.secrets["gmail"]["redirect_uri"],
-        code_verifier=code_verifier
+        code_verifier=saved["code_verifier"]
     )
 
     flow.fetch_token(code=code)
-
     credentials = flow.credentials
 
     if not credentials.refresh_token:
         raise ValueError("Refresh token not received.")
 
-    # Delete the one-time OAuth state after successful verification.
+    # Save Gmail token securely in Supabase
+    supabase.table("gmail_integrations").upsert({
+        "id": 1,
+        "refresh_token": credentials.refresh_token
+    }, on_conflict="id").execute()
+
+    # Delete used OAuth state
     (
         supabase.table("gmail_oauth_states")
         .delete()
@@ -108,7 +110,7 @@ def complete_auth(code, state):
         .execute()
     )
 
-    return credentials.refresh_token
+    return "Gmail token saved successfully."
 
 
 

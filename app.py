@@ -1159,6 +1159,16 @@ def employee_dashboard():
 
     st.title("👤 Employee Dashboard")
 
+    # Show save results after the rerun so messages are not immediately lost.
+    task_flash_messages = st.session_state.pop("employee_task_flash_messages", [])
+    for message_type, message_text in task_flash_messages:
+        if message_type == "success":
+            st.success(message_text)
+        elif message_type == "warning":
+            st.warning(message_text)
+        else:
+            st.error(message_text)
+
     current_user = st.session_state.get("user") or {}
     agent_id = str(current_user.get("agent_id") or "").upper().strip()
 
@@ -1318,7 +1328,9 @@ def employee_dashboard():
                         .execute()
                     )
 
-                    st.success("Task status and output saved in Supabase.")
+                    flash_messages = [
+                        ("success", "Task status and output saved in Supabase.")
+                    ]
 
                     # Automatically append completed task output to Google Sheets.
                     if selected_status == "Completed":
@@ -1339,15 +1351,18 @@ def employee_dashboard():
                         sheet_success, sheet_message = save_task_to_sheet(sheet_task)
 
                         if sheet_success:
-                            st.success(
+                            flash_messages.append((
+                                "success",
                                 "Google Sheets: Task output saved successfully."
-                            )
+                            ))
                         else:
-                            st.warning(
+                            flash_messages.append((
+                                "warning",
                                 "Supabase saved the task, but Google Sheets "
                                 f"could not save it: {sheet_message}"
-                            )
+                            ))
 
+                    st.session_state["employee_task_flash_messages"] = flash_messages
                     st.rerun()
 
                 except Exception as e:

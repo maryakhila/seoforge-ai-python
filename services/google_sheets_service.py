@@ -11,6 +11,9 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 def get_sheets_service():
     config = dict(st.secrets["google_sheets"])
 
+    # Spreadsheet ID credentials-ൽ നിന്ന് ഒഴിവാക്കുക
+    config.pop("spreadsheet_id", None)
+
     credentials = service_account.Credentials.from_service_account_info(
         config,
         scopes=SCOPES

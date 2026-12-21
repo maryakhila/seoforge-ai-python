@@ -749,42 +749,7 @@ def login_screen():
         border-color: #c5a2ff !important;
     }
     </style>
-    """, unsafe_allow_html=True)import streamlit as st
-import pandas as pd
-from pathlib import Path
-
-from services.auth_service import login_user, logout_user
-from services.gemini_service import is_gemini_configured
-from services.supabase_service import get_supabase_client
-from services.gmail_service import complete_auth
-from services.google_sheets_service import save_task_to_sheet
-
-# ==================================================
-# PAGE CONFIG
-# ==================================================
-
-st.set_page_config(
-    page_title="SEOForge AI",
-    page_icon="🚀",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
-APP_DIR = Path(__file__).resolve().parent
-
-
-# ==================================================
-# SESSION STATE
-# ==================================================
-
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = False
-
-if "user" not in st.session_state:
-    st.session_state.user = None
-
-if "show_login" not in st.session_state:
-    st.session_state.show_login = False
+    """, unsafe_allow_html=True)
 
     if st.button("← Back to Website", key="back_to_website"):
         st.session_state.show_login = False
@@ -1193,6 +1158,7 @@ def client_dashboard():
 def employee_dashboard():
 
     st.title("👤 Employee Dashboard")
+
     current_user = st.session_state.get("user") or {}
     agent_id = str(current_user.get("agent_id") or "").upper().strip()
 
@@ -1226,13 +1192,16 @@ def employee_dashboard():
         st.info("No tasks have been assigned to you yet.")
         return
 
+    completed_statuses = ["completed", "complete", "done", "approved"]
+    progress_statuses = ["in progress", "progress"]
+
     completed = sum(
         1 for task in tasks
-        if str(task.get("status") or "").lower() in ["completed", "done", "approved"]
+        if str(task.get("status") or "").strip().lower() in completed_statuses
     )
     in_progress = sum(
         1 for task in tasks
-        if str(task.get("status") or "").lower() == "in progress"
+        if str(task.get("status") or "").strip().lower() in progress_statuses
     )
 
     c1, c2, c3 = st.columns(3)
@@ -1241,31 +1210,40 @@ def employee_dashboard():
     c3.metric("Completed", completed)
 
     st.divider()
+
     status_options = ["Pending", "In Progress", "Completed", "Failed"]
 
     for index, task in enumerate(tasks):
         task_id = str(task.get("task_id") or "")
         title = task.get("title") or "Untitled Task"
-        current_status = str(task.get("status") or "Pending")
+        current_status = str(task.get("status") or "Pending").strip()
+
+        # Display legacy database status values using the employee-friendly labels.
+        status_display = {
+            "planned": "Pending",
+            "progress": "In Progress",
+            "complete": "Completed",
+            "completed": "Completed",
+        }.get(current_status.lower(), current_status)
+
+        options = status_options.copy()
+        if status_display not in options:
+            options.append(status_display)
 
         with st.container(border=True):
             st.markdown(f"**{title}**")
-            st.caption(f"Task ID: {task_id}  •  Priority: {task.get('priority') or 'Normal'}")
+            st.caption(
+                f"Task ID: {task_id} • Priority: {task.get('priority') or 'Normal'}"
+            )
 
             if task.get("description"):
                 st.write(task["description"])
 
-            if current_status not in status_options:
-                options = status_options + [current_status]
-            else:
-                options = status_options
-
-         
             selected_status = st.selectbox(
                 "Task Status",
                 options,
-                index=options.index(current_status),
-                key=f"employee_task_status_{agent_id}_{index}"
+                index=options.index(status_display),
+                key=f"employee_task_status_{agent_id}_{task_id or index}"
             )
 
             output_summary = ""
@@ -1274,42 +1252,64 @@ def employee_dashboard():
             if selected_status == "Completed":
                 output_summary = st.text_area(
                     "Task Output Summary",
-                    key=f"output_summary_{agent_id}_{index}",
+                    value=task.get("output_summary") or "",
+                    key=f"output_summary_{agent_id}_{task_id or index}",
                     placeholder="Briefly describe the completed work..."
                 )
 
+                existing_payload = task.get("output_payload") or {}
+                if isinstance(existing_payload, dict):
+                    existing_details = existing_payload.get("details", "")
+                else:
+                    existing_details = str(existing_payload)
+
                 output_details = st.text_area(
                     "Task Output Details",
-                    key=f"output_details_{agent_id}_{index}",
+                    value=existing_details,
+                    key=f"output_details_{agent_id}_{task_id or index}",
                     placeholder="Enter detailed results, lead information, URLs, etc..."
                 )
 
             if st.button(
                 "Save Status",
-                key=f"employee_save_task_{agent_id}_{index}",
+                key=f"employee_save_task_{agent_id}_{task_id or index}",
                 type="primary"
             ):
                 if not task_id:
                     st.error("This task has no task ID and cannot be updated.")
                     continue
 
-                updates = {"status": selected_status}
+                now_utc = pd.Timestamp.now(tz="UTC").isoformat()
 
-                if selected_status == "In Progress" and not task.get("started_at"):
-                    updates["started_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+                # Keep the existing database status convention used by reports.
+                database_status = {
+                    "Pending": "planned",
+                    "In Progress": "progress",
+                    "Completed": "complete",
+                    "Failed": "failed",
+                }.get(selected_status, selected_status.lower())
+
+                updates = {"status": database_status}
+
+                if (
+                    selected_status == "In Progress"
+                    and not task.get("started_at")
+                ):
+                    updates["started_at"] = now_utc
 
                 if selected_status == "Completed":
                     if not output_summary.strip():
                         st.warning("Please enter Task Output Summary.")
                         continue
 
-                    updates["completed_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+                    updates["completed_at"] = now_utc
                     updates["output_summary"] = output_summary.strip()
                     updates["output_payload"] = {
                         "details": output_details.strip()
                     }
 
                 try:
+                    # Save the task and generated output to Supabase first.
                     (
                         supabase.table("agent_tasks")
                         .update(updates)
@@ -1317,11 +1317,41 @@ def employee_dashboard():
                         .eq("agent_id", agent_id)
                         .execute()
                     )
-                    st.success("Task status and output saved.")
+
+                    st.success("Task status and output saved in Supabase.")
+
+                    # Automatically append completed task output to Google Sheets.
+                    if selected_status == "Completed":
+                        sheet_task = {
+                            "task_id": task_id,
+                            "agent_id": agent_id,
+                            "title": title,
+                            "task_type": task.get("task_type") or "",
+                            "priority": task.get("priority") or "",
+                            "status": "Completed",
+                            "output_summary": output_summary.strip(),
+                            "output_payload": {
+                                "details": output_details.strip()
+                            },
+                            "completed_at": updates["completed_at"],
+                        }
+
+                        sheet_success, sheet_message = save_task_to_sheet(sheet_task)
+
+                        if sheet_success:
+                            st.success(
+                                "Google Sheets: Task output saved successfully."
+                            )
+                        else:
+                            st.warning(
+                                "Supabase saved the task, but Google Sheets "
+                                f"could not save it: {sheet_message}"
+                            )
+
                     st.rerun()
 
                 except Exception as e:
-                    st.error(f"Could not update task status: {e}")
+                    st.error(f"Could not update task: {e}")
 
 
 # ==================================================
@@ -1688,8 +1718,6 @@ pg = st.navigation(
     pages,
     position="sidebar"
 )
-
-pg = st.navigation(pages, position="sidebar")
 pg.run()
 
 # Gmail OAuth Callback

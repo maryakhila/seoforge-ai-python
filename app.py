@@ -1224,27 +1224,30 @@ def employee_dashboard():
             else:
                 options = status_options
 
+         
             selected_status = st.selectbox(
                 "Task Status",
                 options,
                 index=options.index(current_status),
                 key=f"employee_task_status_{agent_id}_{index}"
             )
-output_summary = ""
-output_details = ""
 
-if selected_status == "Completed":
-    output_summary = st.text_area(
-        "Task Output Summary",
-        key=f"output_summary_{agent_id}_{index}",
-        placeholder="Briefly describe the completed work..."
-    )
+            output_summary = ""
+            output_details = ""
 
-    output_details = st.text_area(
-        "Task Output Details",
-        key=f"output_details_{agent_id}_{index}",
-        placeholder="Enter detailed results, lead information, URLs, etc..."
-    )
+            if selected_status == "Completed":
+                output_summary = st.text_area(
+                    "Task Output Summary",
+                    key=f"output_summary_{agent_id}_{index}",
+                    placeholder="Briefly describe the completed work..."
+                )
+
+                output_details = st.text_area(
+                    "Task Output Details",
+                    key=f"output_details_{agent_id}_{index}",
+                    placeholder="Enter detailed results, lead information, URLs, etc..."
+                )
+
             if st.button(
                 "Save Status",
                 key=f"employee_save_task_{agent_id}_{index}",
@@ -1255,10 +1258,20 @@ if selected_status == "Completed":
                     continue
 
                 updates = {"status": selected_status}
+
                 if selected_status == "In Progress" and not task.get("started_at"):
                     updates["started_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+
                 if selected_status == "Completed":
+                    if not output_summary.strip():
+                        st.warning("Please enter Task Output Summary.")
+                        continue
+
                     updates["completed_at"] = pd.Timestamp.now(tz="UTC").isoformat()
+                    updates["output_summary"] = output_summary.strip()
+                    updates["output_payload"] = {
+                        "details": output_details.strip()
+                    }
 
                 try:
                     (
@@ -1268,8 +1281,9 @@ if selected_status == "Completed":
                         .eq("agent_id", agent_id)
                         .execute()
                     )
-                    st.success("Task status saved.")
+                    st.success("Task status and output saved.")
                     st.rerun()
+
                 except Exception as e:
                     st.error(f"Could not update task status: {e}")
 

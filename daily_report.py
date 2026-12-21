@@ -71,14 +71,8 @@ def main():
         credentials=credentials
     )
 
-    # Get connected Gmail account
-    profile = (
-        gmail.users()
-        .getProfile(userId="me")
-        .execute()
-    )
-
-    manager_email = profile["emailAddress"]
+  # Get report recipient from GitHub Secret
+manager_email = os.environ["MANAGER_EMAIL"]
 
     # Get employee tasks from Supabase
     response = (

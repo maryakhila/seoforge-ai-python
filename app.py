@@ -6,6 +6,7 @@ from services.auth_service import login_user, logout_user
 from services.gemini_service import is_gemini_configured
 from services.supabase_service import get_supabase_client
 from services.gmail_service import complete_auth
+from services.google_sheets_service import save_task_to_sheet
 
 # ==================================================
 # PAGE CONFIG
@@ -748,7 +749,42 @@ def login_screen():
         border-color: #c5a2ff !important;
     }
     </style>
-    """, unsafe_allow_html=True)
+    """, unsafe_allow_html=True)import streamlit as st
+import pandas as pd
+from pathlib import Path
+
+from services.auth_service import login_user, logout_user
+from services.gemini_service import is_gemini_configured
+from services.supabase_service import get_supabase_client
+from services.gmail_service import complete_auth
+from services.google_sheets_service import save_task_to_sheet
+
+# ==================================================
+# PAGE CONFIG
+# ==================================================
+
+st.set_page_config(
+    page_title="SEOForge AI",
+    page_icon="🚀",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+APP_DIR = Path(__file__).resolve().parent
+
+
+# ==================================================
+# SESSION STATE
+# ==================================================
+
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+if "show_login" not in st.session_state:
+    st.session_state.show_login = False
 
     if st.button("← Back to Website", key="back_to_website"):
         st.session_state.show_login = False

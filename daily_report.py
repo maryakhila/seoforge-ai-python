@@ -73,8 +73,7 @@ def main():
 
   # Get report recipient from GitHub Secret
 manager_email = os.environ["MANAGER_EMAIL"]
-
-    # Get employee tasks from Supabase
+    # Get tasks from Supabase
     response = (
         supabase.table("agent_tasks")
         .select(

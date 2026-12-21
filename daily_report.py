@@ -53,6 +53,7 @@ def main():
 
     refresh_token = result.data[0]["refresh_token"]
 
+  
     # Gmail authentication
     credentials = Credentials(
         token=None,
@@ -71,8 +72,9 @@ def main():
         credentials=credentials
     )
 
-  # Get report recipient from GitHub Secret
-manager_email = os.environ["MANAGER_EMAIL"]
+    # Get report recipient from GitHub Secret
+    manager_email = os.environ["MANAGER_EMAIL"]
+
     # Get tasks from Supabase
     response = (
         supabase.table("agent_tasks")
@@ -86,6 +88,7 @@ manager_email = os.environ["MANAGER_EMAIL"]
     tasks = response.data or []
 
     today = now.date()
+
 
     # Check whether a task belongs to today
     def belongs_to_today(task):

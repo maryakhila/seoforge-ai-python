@@ -19,10 +19,13 @@ SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
 def main():
     now = datetime.now(TZ)
 
-    # Run only at 6 PM Riga local time
-    if now.hour != 18:
-        print(f"Not report time in Riga: {now}")
-        return
+  
+# Scheduled run: only at 6 PM Riga time.
+# Manual run: allow testing at any time.
+if now.hour != 18 and os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch":
+    print(f"Not report time in Riga: {now}")
+    return
+
 
     supabase = create_client(
         os.environ["SUPABASE_URL"],

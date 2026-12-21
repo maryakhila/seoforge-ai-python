@@ -2,6 +2,8 @@
 import streamlit as st
 import pandas as pd
 import requests
+import json
+from datetime import datetime, timezone
 
 from services.supabase_service import get_supabase_client
 
@@ -38,6 +40,126 @@ supabase = get_supabase_client()
 if supabase is None:
     st.error("Supabase connection failed.")
     st.stop()
+
+
+# ==========================================
+# ASSIGNED TASKS (AGT-01)
+# ==========================================
+
+from datetime import datetime, timezone
+
+
+def load_assigned_tasks():
+    try:
+        response = (
+            supabase.table("agent_tasks")
+            .select("*")
+            .eq("agent_id", "AGT-01")
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return response.data or []
+    except Exception as e:
+        st.error(f"Could not load assigned tasks: {e}")
+        return []
+
+
+def update_assigned_task(task_id, updates):
+    response = (
+        supabase.table("agent_tasks")
+        .update(updates)
+        .eq("task_id", task_id)
+        .eq("agent_id", "AGT-01")
+        .select("task_id")
+        .execute()
+    )
+    if not response.data:
+        raise RuntimeError(
+            "Task update was not confirmed. Check Supabase permissions/RLS."
+        )
+
+
+st.subheader("📌 My Assigned Tasks")
+
+assigned_tasks = load_assigned_tasks()
+
+if not assigned_tasks:
+    st.info("No tasks are currently assigned to AGT-01.")
+    selected_task = None
+else:
+    task_labels = {
+        (
+            f"{task.get('title', 'Untitled Task')} "
+            f"({str(task.get('status', 'Unknown'))}) "
+            f"— {str(task.get('task_id', ''))[:8]}"
+        ): task
+        for task in assigned_tasks
+    }
+    selected_task_label = st.selectbox(
+        "Select a task to work on",
+        options=list(task_labels.keys()),
+        key="lead_generator_selected_task"
+    )
+    selected_task = task_labels[selected_task_label]
+
+    with st.container(border=True):
+        st.markdown(f"**{selected_task.get('title', 'Untitled Task')}**")
+        st.write(selected_task.get("description") or "No task description provided.")
+        st.caption(
+            f"Priority: {selected_task.get('priority', 'Not set')} · "
+            f"Status: {selected_task.get('status', 'Unknown')}"
+        )
+
+        task_input = selected_task.get("input_payload") or {}
+        if isinstance(task_input, str):
+            try:
+                task_input = json.loads(task_input)
+            except Exception:
+                task_input = {}
+
+        if task_input:
+            with st.expander("Task / client information"):
+                st.json(task_input)
+
+        current_status = str(selected_task.get("status", "")).strip().lower()
+        task_col1, task_col2 = st.columns(2)
+
+        if current_status not in {"completed", "complete", "done", "approved"}:
+            if task_col1.button(
+                "▶️ Start / Mark In Progress",
+                key=f"start_lead_task_{selected_task['task_id']}"
+            ):
+                try:
+                    update_assigned_task(
+                        selected_task["task_id"],
+                        {"status": "In Progress"}
+                    )
+                    st.success("Task marked In Progress.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Could not update task: {e}")
+
+            if task_col2.button(
+                "✅ Mark Task Completed",
+                key=f"complete_lead_task_{selected_task['task_id']}"
+            ):
+                try:
+                    update_assigned_task(
+                        selected_task["task_id"],
+                        {
+                            "status": "Completed",
+                            "completed_at": datetime.now(timezone.utc).isoformat()
+                        }
+                    )
+                    st.success("Task marked Completed.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Could not complete task: {e}")
+        else:
+            st.success("This task is completed. Its task history is retained.")
+
+st.divider()
+
 
 
 # ==========================================
@@ -246,6 +368,14 @@ def save_new_leads(new_leads):
 
 st.subheader("🔍 Generate New Leads")
 
+if selected_task:
+    st.caption(
+        "Working against the selected assigned task. "
+        "Generated lead results will be saved to that task's output details."
+    )
+    with st.expander("Selected task instructions", expanded=True):
+        st.write(selected_task.get("description") or "No instructions provided.")
+
 with st.form("lead_generation_form"):
 
     niche = st.text_input(
@@ -394,6 +524,44 @@ if generate:
                                 saved_count = save_new_leads(
                                     normalized
                                 )
+
+                            if selected_task:
+                                try:
+                                    previous_output = selected_task.get("output_payload") or {}
+                                    if isinstance(previous_output, str):
+                                        try:
+                                            previous_output = json.loads(previous_output)
+                                        except Exception:
+                                            previous_output = {}
+
+                                    task_output = dict(previous_output)
+                                    task_output.update({
+                                        "lead_generation": {
+                                            "niche": niche.strip(),
+                                            "location": location.strip(),
+                                            "businesses_found": len(normalized),
+                                            "new_leads_saved": saved_count,
+                                            "generated_at": datetime.now(timezone.utc).isoformat(),
+                                            "leads": normalized
+                                        }
+                                    })
+
+                                    update_assigned_task(
+                                        selected_task["task_id"],
+                                        {
+                                            "status": "In Progress",
+                                            "output_summary": (
+                                                f"Found {len(normalized)} businesses; "
+                                                f"saved {saved_count} new leads."
+                                            ),
+                                            "output_payload": task_output
+                                        }
+                                    )
+                                except Exception as task_error:
+                                    st.warning(
+                                        "Leads were saved, but task output could not "
+                                        f"be updated: {task_error}"
+                                    )
 
                             st.success(
                                 f"Collection complete! "

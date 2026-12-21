@@ -1230,7 +1230,21 @@ def employee_dashboard():
                 index=options.index(current_status),
                 key=f"employee_task_status_{agent_id}_{index}"
             )
+output_summary = ""
+output_details = ""
 
+if selected_status == "Completed":
+    output_summary = st.text_area(
+        "Task Output Summary",
+        key=f"output_summary_{agent_id}_{index}",
+        placeholder="Briefly describe the completed work..."
+    )
+
+    output_details = st.text_area(
+        "Task Output Details",
+        key=f"output_details_{agent_id}_{index}",
+        placeholder="Enter detailed results, lead information, URLs, etc..."
+    )
             if st.button(
                 "Save Status",
                 key=f"employee_save_task_{agent_id}_{index}",

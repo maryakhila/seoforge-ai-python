@@ -152,7 +152,7 @@ def create_page(page_path, title, icon):
         st.error(f"Page file not found: {page_path}")
         st.stop()
 
-    return st.Page(page_path, title=title, icon=icon)
+    return st.Page(str(full_path), title=title, icon=icon)
 
 
 def do_logout():
@@ -883,7 +883,7 @@ def admin_overview():
 
     open_tasks = get_table_count(
         "agent_tasks",
-        ["Planned", "Pending", "In Progress"]
+        ["planned", "pending", "progress", "in progress", "Planned", "Pending", "In Progress"]
     )
 
     col1, col2, col3, col4 = st.columns(4)
@@ -921,17 +921,17 @@ def project_manager_overview():
 
     pending_tasks = get_badge_count(
         "agent_tasks",
-        in_filters={"status": ["Planned", "Pending"]}
+        in_filters={"status": ["planned", "pending", "Planned", "Pending"]}
     )
 
     completed_tasks = get_badge_count(
         "agent_tasks",
-        equals={"status": "Completed"}
+        in_filters={"status": ["complete", "completed", "done", "approved", "Completed"]}
     )
 
     in_progress_tasks = get_badge_count(
         "agent_tasks",
-        equals={"status": "In Progress"}
+        in_filters={"status": ["progress", "in progress", "In Progress"]}
     )
 
     col1, col2, col3, col4 = st.columns(4)
@@ -1320,13 +1320,20 @@ def employee_dashboard():
 
                 try:
                     # Save the task and generated output to Supabase first.
-                    (
+                    update_result = (
                         supabase.table("agent_tasks")
                         .update(updates)
                         .eq("task_id", task_id)
                         .eq("agent_id", agent_id)
+                        .select("task_id")
                         .execute()
                     )
+
+                    if not update_result.data:
+                        raise RuntimeError(
+                            "No task was updated. Check the task ID, employee assignment, "
+                            "and Supabase row-level security policies."
+                        )
 
                     flash_messages = [
                         ("success", "Task status and output saved in Supabase.")
@@ -1519,7 +1526,7 @@ if role == "admin":
 
     open_task_count = get_badge_count(
         "agent_tasks",
-        in_filters={"status": ["Planned", "Pending", "In Progress"]}
+        in_filters={"status": ["planned", "pending", "progress", "in progress", "Planned", "Pending", "In Progress"]}
     )
 
     unread_notifications = get_badge_count(
@@ -1583,12 +1590,12 @@ elif role == "project_manager":
 
     planned_tasks = get_badge_count(
         "agent_tasks",
-        in_filters={"status": ["Planned", "Pending"]}
+        in_filters={"status": ["planned", "pending", "Planned", "Pending"]}
     )
 
     in_progress_count = get_badge_count(
         "agent_tasks",
-        equals={"status": "In Progress"}
+        in_filters={"status": ["progress", "in progress", "In Progress"]}
     )
 
     pending_deliverables = get_badge_count(

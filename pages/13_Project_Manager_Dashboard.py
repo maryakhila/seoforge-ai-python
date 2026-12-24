@@ -7,6 +7,7 @@ from services.google_sheets_service import (
     save_task_to_sheet
 )
 
+
 # ==================================================
 # PAGE
 # ==================================================
@@ -96,69 +97,161 @@ if menu == "Overview":
         )
     )
 
-    
-st.divider()
+    st.divider()
 
-# ==========================================
-# GOOGLE SHEETS INTEGRATION
-# ==========================================
+    # ==============================================
+    # GOOGLE SHEETS INTEGRATION
+    # ==============================================
 
-st.subheader("📊 Google Sheets Integration")
+    st.subheader("📊 Google Sheets Integration")
 
-try:
-    sheets_service = get_sheets_service()
-    spreadsheet_id = st.secrets["google_sheets"]["spreadsheet_id"]
+    try:
 
-    sheet_info = sheets_service.spreadsheets().get(
-        spreadsheetId=spreadsheet_id
-    ).execute()
+        spreadsheet_id = st.secrets[
+            "google_sheets"
+        ]["spreadsheet_id"]
 
-    st.success(
-        f"Google Sheets Connected: "
-        f"{sheet_info.get('properties', {}).get('title')}"
-    )
+        sheets_service = get_sheets_service()
 
-    if st.button(
-        "🔄 Sync All Tasks to Google Sheets",
-        use_container_width=True
-    ):
-        with st.spinner("Syncing tasks..."):
+        sheet_info = sheets_service.spreadsheets().get(
+            spreadsheetId=spreadsheet_id
+        ).execute()
 
-            result = (
-                supabase.table("agent_tasks")
-                .select("*")
-                .execute()
+        sheet_title = sheet_info.get(
+            "properties", {}
+        ).get("title", "Google Sheet")
+
+        st.success(
+            f"Google Sheets Connected: {sheet_title}"
+        )
+
+        st.markdown(
+            f"[Open Google Sheet](https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit)"
+        )
+
+        if st.button(
+            "🔄 Sync All Tasks to Google Sheets",
+            use_container_width=True
+        ):
+
+            with st.spinner("Syncing tasks to Google Sheets..."):
+
+                result = (
+                    supabase.table("agent_tasks")
+                    .select("*")
+                    .execute()
+                )
+
+                tasks_to_sync = result.data or []
+
+                success_count = 0
+                failed_count = 0
+                errors = []
+
+                for task in tasks_to_sync:
+
+                    ok, message = save_task_to_sheet(task)
+
+                    if ok:
+                        success_count += 1
+
+                    else:
+                        failed_count += 1
+                        errors.append(message)
+
+            st.success(
+                f"Successfully synced: {success_count}"
             )
 
-            tasks_to_sync = result.data or []
+            if failed_count:
 
-            success_count = 0
-            failed_count = 0
-            errors = []
+                st.error(
+                    f"Failed to sync: {failed_count}"
+                )
 
-            for task in tasks_to_sync:
-                ok, message = save_task_to_sheet(task)
+                for error in errors[:5]:
+                    st.write(error)
 
-                if ok:
-                    success_count += 1
-                else:
-                    failed_count += 1
-                    errors.append(message)
+            if not tasks_to_sync:
+                st.info("No tasks available to sync.")
 
-        st.success(f"Successfully synced: {success_count}")
+    except Exception as e:
 
-        if failed_count:
-            st.error(f"Failed: {failed_count}")
-            for error in errors[:5]:
-                st.write(error)
+        st.error(
+            f"Google Sheets connection failed: {e}"
+        )
 
-except Exception as e:
-    st.error(f"Google Sheets connection failed: {e}")
+    st.divider()
 
-st.divider()
+    # ==============================================
+    # RECENT AI EMPLOYEE TASKS
+    # ==============================================
 
-st.subheader("Recent AI Employee Tasks")
+    st.subheader("Recent AI Employee Tasks")
 
+    try:
+
+        result = (
+            supabase.table("agent_tasks")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(20)
+            .execute()
+        )
+
+        tasks = result.data or []
+
+        if tasks:
+
+            for task in tasks:
+
+                agent = task.get(
+                    "agent_id"
+                ) or "Unknown Agent"
+
+                title = task.get(
+                    "title"
+                ) or "Untitled Task"
+
+                with st.expander(
+                    f"{agent} — {title}"
+                ):
+
+                    st.write(
+                        "**Task ID:**",
+                        task.get("task_id")
+                    )
+
+                    st.write(
+                        "**Status:**",
+                        task.get("status")
+                    )
+
+                    st.write(
+                        "**Priority:**",
+                        task.get("priority")
+                    )
+
+                    st.write(
+                        "**Description:**",
+                        task.get("description")
+                    )
+
+                    st.write(
+                        "**Output:**",
+                        task.get("output_summary")
+                        or "Not completed yet"
+                    )
+
+        else:
+
+            st.info("No tasks available.")
+
+    except Exception as e:
+
+        st.error(
+            f"Could not load tasks: {e}"
+        )
 
 
 # ==================================================
@@ -198,7 +291,10 @@ elif menu == "My Projects":
 
         except Exception as e:
 
-            st.error(f"Could not load clients: {e}")
+            st.error(
+                f"Could not load clients: {e}"
+            )
+
             clients = []
 
 
@@ -264,12 +360,17 @@ elif menu == "My Projects":
 
                     else:
 
-                        client = client_options[selected_client]
+                        client = client_options[
+                            selected_client
+                        ]
 
                         project_data = {
                             "client_id": str(client["id"]),
                             "project_name": project_name.strip(),
-                            "website": website.strip() or client.get("website"),
+                            "website": (
+                                website.strip()
+                                or client.get("website")
+                            ),
                             "description": description.strip(),
                             "start_date": start_date.isoformat(),
                             "deadline": deadline.isoformat(),
@@ -278,7 +379,9 @@ elif menu == "My Projects":
 
                         try:
 
-                            supabase.table("projects").insert(
+                            supabase.table(
+                                "projects"
+                            ).insert(
                                 project_data
                             ).execute()
 
@@ -314,7 +417,10 @@ elif menu == "My Projects":
 
         except Exception as e:
 
-            st.error(f"Could not load projects: {e}")
+            st.error(
+                f"Could not load projects: {e}"
+            )
+
             projects = []
 
 
@@ -403,7 +509,9 @@ elif menu == "My Projects":
 
                         try:
 
-                            supabase.table("projects").update({
+                            supabase.table(
+                                "projects"
+                            ).update({
                                 "status": new_status
                             }).eq(
                                 "id",

@@ -230,10 +230,9 @@ if "generated_project" not in st.session_state:
 # TABS
 # ==================================================
 
-automatic_tab, manual_tab, recent_tab = st.tabs(
+automatic_tab, recent_tab = st.tabs(
     [
         "🤖 Automatic Task Generation",
-        "✍️ Manual Assignment",
         "📋 Assigned Tasks"
     ]
 )
@@ -425,7 +424,80 @@ with automatic_tab:
                 except Exception as e:
 
                     st.error(f"Task generation failed: {e}")
+    # ==================================================
+    # MANUAL TASK ASSIGNMENT
+    # ==================================================
 
+    st.divider()
+    st.subheader("✍️ Manual Task Assignment")
+
+    with st.form("manual_task_assignment_form"):
+
+        employee_options = {
+            f"{agent_id} - {name}": agent_id
+            for agent_id, name in AI_EMPLOYEES.items()
+        }
+
+        selected_employee = st.selectbox(
+            "Assign To",
+            list(employee_options.keys())
+        )
+
+        manual_task = st.text_input(
+            "Task",
+            placeholder="Enter the task details..."
+        )
+
+        deadline = st.date_input(
+            "Deadline"
+        )
+
+        submitted = st.form_submit_button(
+            "Submit Task",
+            type="primary"
+        )
+
+    if submitted:
+
+        if not manual_task.strip():
+
+            st.error("Please enter a task.")
+
+        else:
+
+            task_data = {
+                "task_id": str(uuid.uuid4()),
+                "agent_id": employee_options[selected_employee],
+                "task_type": "Manual Assignment",
+                "title": manual_task.strip(),
+                "description": manual_task.strip(),
+                "input_payload": {
+                    "assignment_method": "manual",
+                    "assigned_by": "Project Manager",
+                    "deadline": deadline.isoformat()
+                },
+                "priority": "Normal",
+                "status": "Planned",
+                "depends_on": []
+            }
+
+            try:
+
+                result = (
+                    supabase.table("agent_tasks")
+                    .insert(task_data)
+                    .execute()
+                )
+
+                if result.data:
+                    st.success(
+                        f"Task assigned successfully to {selected_employee}!"
+                    )
+                else:
+                    st.error("Task could not be saved.")
+
+            except Exception as e:
+                st.error(f"Task assignment failed: {e}")
     # ==================================================
     # GENERATED TASK PREVIEW
     # ==================================================

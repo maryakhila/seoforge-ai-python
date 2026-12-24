@@ -1,4 +1,3 @@
-
 import streamlit as st
 import uuid
 import json
@@ -74,7 +73,6 @@ TASK_AGENT_MAPPING = {
 # ==================================================
 
 try:
-
     projects_result = (
         supabase.table("projects")
         .select(
@@ -87,7 +85,6 @@ try:
     projects = projects_result.data or []
 
 except Exception as e:
-
     st.error(f"Could not load projects: {e}")
     st.stop()
 
@@ -97,7 +94,6 @@ except Exception as e:
 # ==================================================
 
 try:
-
     clients_result = (
         supabase.table("clients")
         .select("id, company_name")
@@ -108,7 +104,6 @@ try:
     clients = clients_result.data or []
 
 except Exception as e:
-
     st.error(f"Could not load clients: {e}")
     st.stop()
 
@@ -390,7 +385,6 @@ with automatic_tab:
                         if not isinstance(dependencies, list):
                             dependencies = []
 
-                        # Remove unknown and self dependencies.
                         dependencies = [
                             str(dep)
                             for dep in dependencies
@@ -431,7 +425,6 @@ with automatic_tab:
                 except Exception as e:
 
                     st.error(f"Task generation failed: {e}")
-
 
     # ==================================================
     # GENERATED TASK PREVIEW
@@ -605,65 +598,63 @@ with manual_tab:
     st.subheader("Manual Task Assignment – Lead Generator")
 
     st.write(
-        "Create and assign a task manually to the Lead Generator AI Employee."
+        "Project Manager can manually assign a task "
+        "to the Lead Generator AI Employee."
     )
 
-    lead_generator_id = "AGT-01"
-    lead_generator_name = AI_EMPLOYEES[lead_generator_id]
-
-    st.info(
-        f"This form assigns tasks only to {lead_generator_id} - "
-        f"{lead_generator_name}."
+    st.success(
+        "Selected Employee: AGT-01 - Lead Generator Agent"
     )
-
-    client_options = {
-        "No specific client": None
-    }
-
-    for client in clients:
-
-        label = (
-            f"{client.get('company_name', 'Unnamed Client')} "
-            f"({client.get('id')})"
-        )
-
-        client_options[label] = str(client["id"])
 
     with st.form("manual_lead_generator_task_form"):
+
+        client_options = {
+            "No specific client": None
+        }
+
+        for client in clients:
+
+            label = (
+                f"{client.get('company_name', 'Unnamed Client')} "
+                f"({client.get('id')})"
+            )
+
+            client_options[label] = str(client["id"])
 
         selected_client = st.selectbox(
             "Select Client",
             list(client_options.keys()),
-            key="manual_lead_generator_client"
+            key="manual_lead_client"
         )
 
         task_title = st.text_input(
             "Task Title",
             placeholder="Example: Generate leads for digital marketing agencies",
-            key="manual_lead_generator_title"
+            key="manual_lead_title"
         )
 
         st.text_input(
             "Task Type",
             value="Lead Generation",
             disabled=True,
-            key="manual_lead_generator_type"
+            key="manual_lead_task_type"
         )
 
         description = st.text_area(
             "Task Description",
             placeholder=(
-                "Describe the target industry, location, audience, "
-                "and lead information required..."
+                "Describe the target audience, industry, "
+                "location and lead requirements..."
             ),
             height=150,
-            key="manual_lead_generator_description"
+            key="manual_lead_description"
         )
 
         priority = st.selectbox(
             "Priority",
             ["Low", "Normal", "High", "Urgent"],
-            key="manual_lead_generator_priority"
+            index=2,
+            key="manual_lead_priority"
         )
 
         submitted = st.form_submit_button(
@@ -687,7 +678,7 @@ with manual_tab:
             task_data = {
                 "task_id": str(uuid.uuid4()),
                 "client_id": client_options[selected_client],
-                "agent_id": lead_generator_id,
+                "agent_id": "AGT-01",
                 "task_type": "Lead Generation",
                 "title": task_title.strip(),
                 "description": description.strip(),
@@ -714,21 +705,42 @@ with manual_tab:
                         "Task successfully assigned to Lead Generator!"
                     )
 
-                    st.write("**Task ID:**", task_data["task_id"])
                     st.write(
-                        "**Assigned Employee:**",
-                        f"{lead_generator_id} - {lead_generator_name}"
+                        "**Task ID:**",
+                        task_data["task_id"]
                     )
-                    st.write("**Task Type:**", "Lead Generation")
-                    st.write("**Status:**", "Planned")
+
+                    st.write(
+                        "**Employee:**",
+                        "Lead Generator Agent (AGT-01)"
+                    )
+
+                    st.write(
+                        "**Task Type:**",
+                        "Lead Generation"
+                    )
+
+                    st.write(
+                        "**Priority:**",
+                        priority
+                    )
+
+                    st.write(
+                        "**Status:**",
+                        "Planned"
+                    )
 
                 else:
 
-                    st.error("Task could not be saved to Supabase.")
+                    st.error(
+                        "Task could not be saved to Supabase."
+                    )
 
             except Exception as e:
 
-                st.error(f"Manual task assignment failed: {e}")
+                st.error(
+                    f"Manual task assignment failed: {e}"
+                )
 
 
 # ==================================================

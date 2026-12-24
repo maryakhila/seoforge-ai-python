@@ -235,8 +235,6 @@ def validate_tasks(tasks):
 
         agent_id = str(task.get("agent_id", "")).strip()
 
-        # If Gemini assigned AGT-01 to a task belonging
-        # clearly to another specialist, correct it.
         recommended_agent = recommend_agent_for_task(task)
 
         if recommended_agent:
@@ -497,9 +495,6 @@ if st.button(
                     deadline=str(deadline)
                 )
 
-                # Save all client and project information
-                # directly inside the generated plan.
-
                 plan_id = str(uuid.uuid4())
 
                 plan["_work_plan_id"] = plan_id
@@ -537,8 +532,6 @@ if plan:
 
     st.subheader("4. Review and Edit Work Plan")
 
-    # Read details from saved plan first, then session state.
-
     display_client = (
         plan.get("_client_name")
         or st.session_state.work_plan_client_name
@@ -567,8 +560,6 @@ if plan:
     )
 
     tasks = plan.get("tasks", [])
-
-    # Prepare employee ID and task information for editor.
 
     editor_rows = []
 
@@ -619,8 +610,6 @@ if plan:
         },
         key="work_plan_editor"
     )
-
-    # Display employee names beside their IDs.
 
     st.markdown("### Assigned AI Employees")
 
@@ -749,8 +738,6 @@ if plan:
                 if not work_plan_id:
                     raise ValueError("Work plan ID is missing.")
 
-                # Create stable database task IDs.
-
                 task_id_map = {}
 
                 for task in current_tasks:
@@ -806,8 +793,6 @@ if plan:
                         "status": "Planned",
                         "depends_on": dependencies
                     })
-
-                # Check for existing task IDs.
 
                 existing_response = (
                     supabase
@@ -873,12 +858,139 @@ if plan:
 
 
 # ==================================================
-# RECENTLY ASSIGNED TASKS
+# SECTION 6: MANUAL TASK ASSIGNMENT
 # ==================================================
 
 st.divider()
 
-st.subheader("6. Recently Assigned Tasks")
+st.subheader("✍️ 6. Manual Task Assignment")
+
+st.caption(
+    "Manually assign a task to any available AI Employee."
+)
+
+employee_options = {
+    f"{agent_id} - {name}": agent_id
+    for agent_id, name in AVAILABLE_AGENTS.items()
+}
+
+with st.form("manual_task_assignment_form"):
+
+    selected_employee = st.selectbox(
+        "Assign To",
+        options=list(employee_options.keys()),
+        key="manual_assign_employee"
+    )
+
+    manual_task = st.text_area(
+        "Task",
+        placeholder="Enter the task details...",
+        height=120,
+        key="manual_task_description"
+    )
+
+    manual_deadline = st.date_input(
+        "Deadline",
+        value=date.today(),
+        min_value=date.today(),
+        key="manual_task_deadline"
+    )
+
+    manual_priority = st.selectbox(
+        "Priority",
+        options=PRIORITIES,
+        index=1,
+        key="manual_task_priority"
+    )
+
+    manual_submitted = st.form_submit_button(
+        "➕ Submit Task",
+        type="primary",
+        use_container_width=True
+    )
+
+
+if manual_submitted:
+
+    if not manual_task.strip():
+
+        st.error("Please enter the task details.")
+
+    elif not selected_employee:
+
+        st.error("Please select an AI Employee.")
+
+    else:
+
+        selected_agent_id = employee_options[selected_employee]
+
+        manual_task_id = str(uuid.uuid4())
+
+        manual_task_data = {
+            "task_id": manual_task_id,
+            "client_id": client_id,
+            "agent_id": selected_agent_id,
+            "task_type": "Manual Assignment",
+            "title": manual_task.strip(),
+            "description": manual_task.strip(),
+            "input_payload": {
+                "assignment_method": "manual",
+                "assigned_by": "Project Manager",
+                "deadline": manual_deadline.isoformat(),
+                "client_name": client_name,
+                "website": website,
+                "assigned_employee_name": AVAILABLE_AGENTS[
+                    selected_agent_id
+                ]
+            },
+            "priority": manual_priority,
+            "status": "Planned",
+            "depends_on": []
+        }
+
+        try:
+
+            manual_insert_response = (
+                supabase
+                .table("agent_tasks")
+                .insert(manual_task_data)
+                .execute()
+            )
+
+            if manual_insert_response.data:
+
+                st.success(
+                    f"Task successfully assigned to "
+                    f"{selected_employee}!"
+                )
+
+                st.write("**Task ID:**", manual_task_id)
+                st.write("**Assigned Employee:**", selected_employee)
+                st.write("**Deadline:**", manual_deadline.isoformat())
+                st.write("**Priority:**", manual_priority)
+                st.write("**Status:** Planned")
+
+            else:
+
+                st.error(
+                    "Task could not be saved to Supabase. "
+                    "No inserted record was returned."
+                )
+
+        except Exception as error:
+
+            st.error(
+                f"Manual task assignment failed: {error}"
+            )
+
+
+# ==================================================
+# SECTION 7: RECENTLY ASSIGNED TASKS
+# ==================================================
+
+st.divider()
+
+st.subheader("7. Recently Assigned Tasks")
 
 try:
 
@@ -886,7 +998,8 @@ try:
         supabase
         .table("agent_tasks")
         .select(
-            "task_id, agent_id, title, priority, status, created_at"
+            "task_id, agent_id, title, priority, status, "
+            "created_at, input_payload"
         )
         .order("created_at", desc=True)
         .limit(20)
@@ -920,6 +1033,22 @@ try:
                 st.write(f"**Priority:** {task.get('priority')}")
                 st.write(f"**Status:** {task.get('status')}")
                 st.write(f"**Task ID:** {task.get('task_id')}")
+
+                payload = task.get("input_payload") or {}
+
+                if isinstance(payload, dict):
+
+                    if payload.get("deadline"):
+                        st.write(
+                            "**Deadline:**",
+                            payload.get("deadline")
+                        )
+
+                    if payload.get("assignment_method"):
+                        st.write(
+                            "**Assignment Method:**",
+                            payload.get("assignment_method")
+                        )
 
 except Exception as error:
 

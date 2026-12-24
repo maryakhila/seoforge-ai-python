@@ -2,7 +2,10 @@
 import streamlit as st
 
 from services.supabase_service import get_supabase_client
-
+from services.google_sheets_service import (
+    get_sheets_service,
+    save_task_to_sheet
+)
 
 # ==================================================
 # PAGE
@@ -93,61 +96,69 @@ if menu == "Overview":
         )
     )
 
-    st.divider()
+    
+st.divider()
 
-    st.subheader("Recent AI Employee Tasks")
+# ==========================================
+# GOOGLE SHEETS INTEGRATION
+# ==========================================
 
-    try:
+st.subheader("📊 Google Sheets Integration")
 
-        result = (
-            supabase.table("agent_tasks")
-            .select("*")
-            .order("created_at", desc=True)
-            .limit(20)
-            .execute()
-        )
+try:
+    sheets_service = get_sheets_service()
+    spreadsheet_id = st.secrets["google_sheets"]["spreadsheet_id"]
 
-        tasks = result.data or []
+    sheet_info = sheets_service.spreadsheets().get(
+        spreadsheetId=spreadsheet_id
+    ).execute()
 
-        if tasks:
+    st.success(
+        f"Google Sheets Connected: "
+        f"{sheet_info.get('properties', {}).get('title')}"
+    )
 
-            for task in tasks:
+    if st.button(
+        "🔄 Sync All Tasks to Google Sheets",
+        use_container_width=True
+    ):
+        with st.spinner("Syncing tasks..."):
 
-                agent = task.get("agent_id") or "Unknown Agent"
-                title = task.get("title") or "Untitled Task"
+            result = (
+                supabase.table("agent_tasks")
+                .select("*")
+                .execute()
+            )
 
-                with st.expander(
-                    f"{agent} — {title}"
-                ):
+            tasks_to_sync = result.data or []
 
-                    st.write(
-                        "**Status:**",
-                        task.get("status")
-                    )
+            success_count = 0
+            failed_count = 0
+            errors = []
 
-                    st.write(
-                        "**Priority:**",
-                        task.get("priority")
-                    )
+            for task in tasks_to_sync:
+                ok, message = save_task_to_sheet(task)
 
-                    st.write(
-                        "**Description:**",
-                        task.get("description")
-                    )
+                if ok:
+                    success_count += 1
+                else:
+                    failed_count += 1
+                    errors.append(message)
 
-                    st.write(
-                        "**Output:**",
-                        task.get("output_summary")
-                        or "Not completed yet"
-                    )
+        st.success(f"Successfully synced: {success_count}")
 
-        else:
+        if failed_count:
+            st.error(f"Failed: {failed_count}")
+            for error in errors[:5]:
+                st.write(error)
 
-            st.info("No tasks available.")
+except Exception as e:
+    st.error(f"Google Sheets connection failed: {e}")
 
-    except Exception as e:
+st.divider()
 
-        st.error(f"Could not load tasks: {e}")
+st.subheader("Recent AI Employee Tasks")
+
 
 
 # ==================================================

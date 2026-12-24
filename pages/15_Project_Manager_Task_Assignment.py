@@ -154,18 +154,15 @@ def generate_project_tasks(project):
 
     prompt = f"""
 You are an expert SEO Agency Project Manager.
-
 Create a detailed SEO project execution work plan.
 
 PROJECT DETAILS:
-
 Project Name: {project.get('project_name')}
 Website: {project.get('website')}
 Description: {project.get('description')}
 Client: {client_names.get(str(project.get('client_id')), 'Unknown Client')}
 
 AVAILABLE AI EMPLOYEES:
-
 AGT-01: Lead Generator Agent
 AGT-03: Agency Web Developer Agent
 AGT-04: SEO Specialist / Coordinator Agent
@@ -175,7 +172,6 @@ AGT-07: Link Building & Digital PR Agent
 AGT-08: AI Search (AEO/GEO) & Local SEO Agent
 
 TASK REQUIREMENTS:
-
 1. Generate at least 8 useful SEO tasks.
 2. Use only the employee IDs listed above.
 3. Assign each task to the most suitable employee.
@@ -193,7 +189,6 @@ TASK REQUIREMENTS:
 RETURN ONLY VALID JSON.
 
 Required JSON structure:
-
 {{
     "project_summary": "Short project summary",
     "tasks": [
@@ -227,373 +222,344 @@ if "generated_project" not in st.session_state:
 
 
 # ==================================================
-# TABS
+# SECTION 1: AUTOMATIC TASK GENERATION
 # ==================================================
 
-automatic_tab, recent_tab = st.tabs(
-    [
-        "🤖 Automatic Task Generation",
-        "📋 Assigned Tasks"
-    ]
+st.subheader("🤖 Automatic Task Generation")
+
+st.write(
+    "Select a project. Gemini AI will create an SEO work plan "
+    "and assign each task to a suitable AI Employee."
 )
 
-
-# ==================================================
-# AUTOMATIC TASK GENERATION
-# ==================================================
-
-with automatic_tab:
-
-    st.subheader("Generate Tasks Automatically")
-
-    st.write(
-        "Select a project. Gemini AI will create an SEO work plan "
-        "and assign each task to a suitable AI Employee."
+if not is_gemini_configured():
+    st.warning(
+        "Gemini AI is not configured. Please check Streamlit Secrets."
     )
 
-    if not is_gemini_configured():
+if not projects:
+    st.info(
+        "No projects found. Create a project first in My Projects."
+    )
 
-        st.warning(
-            "Gemini AI is not configured. Please check Streamlit Secrets."
+else:
+
+    project_options = {
+        (
+            f"{p.get('project_name', 'Unnamed Project')} "
+            f"— {p.get('website') or 'No website'}"
+        ): p
+        for p in projects
+    }
+
+    selected_project_label = st.selectbox(
+        "Select Project",
+        list(project_options.keys()),
+        key="auto_project_select"
+    )
+
+    selected_project = project_options[selected_project_label]
+
+    st.markdown("#### Project Information")
+
+    st.write("**Project:**", selected_project.get("project_name"))
+
+    st.write(
+        "**Website:**",
+        selected_project.get("website") or "Not provided"
+    )
+
+    st.write(
+        "**Client:**",
+        client_names.get(
+            str(selected_project.get("client_id")),
+            "Unknown Client"
         )
+    )
 
-    if not projects:
+    st.write(
+        "**Description:**",
+        selected_project.get("description") or "No description"
+    )
 
-        st.info(
-            "No projects found. Create a project first in My Projects."
-        )
+    if st.button(
+        "🤖 Generate SEO Tasks with Gemini AI",
+        type="primary",
+        use_container_width=True,
+        disabled=not is_gemini_configured()
+    ):
 
-    else:
-
-        project_options = {
-            (
-                f"{p.get('project_name', 'Unnamed Project')} "
-                f"— {p.get('website') or 'No website'}"
-            ): p
-            for p in projects
-        }
-
-        selected_project_label = st.selectbox(
-            "Select Project",
-            list(project_options.keys()),
-            key="auto_project_select"
-        )
-
-        selected_project = project_options[selected_project_label]
-
-        st.markdown("#### Project Information")
-
-        st.write(
-            "**Project:**",
-            selected_project.get("project_name")
-        )
-
-        st.write(
-            "**Website:**",
-            selected_project.get("website") or "Not provided"
-        )
-
-        st.write(
-            "**Client:**",
-            client_names.get(
-                str(selected_project.get("client_id")),
-                "Unknown Client"
-            )
-        )
-
-        st.write(
-            "**Description:**",
-            selected_project.get("description") or "No description"
-        )
-
-        if st.button(
-            "🤖 Generate SEO Tasks with Gemini AI",
-            type="primary",
-            use_container_width=True,
-            disabled=not is_gemini_configured()
+        with st.spinner(
+            "Gemini AI is analyzing the project and generating tasks..."
         ):
 
-            with st.spinner(
-                "Gemini AI is analyzing the project and generating tasks..."
-            ):
+            try:
 
-                try:
+                plan = generate_project_tasks(selected_project)
 
-                    plan = generate_project_tasks(selected_project)
+                tasks = plan.get("tasks", [])
 
-                    tasks = plan.get("tasks", [])
+                if not isinstance(tasks, list) or len(tasks) < 8:
+                    raise ValueError(
+                        "Gemini must generate at least 8 tasks. "
+                        "Please try again."
+                    )
 
-                    if not isinstance(tasks, list) or len(tasks) < 8:
+                validated_tasks = []
+
+                valid_priorities = [
+                    "Low",
+                    "Normal",
+                    "High",
+                    "Urgent"
+                ]
+
+                task_ids = {
+                    str(task.get("task_id"))
+                    for task in tasks
+                    if isinstance(task, dict) and task.get("task_id")
+                }
+
+                if len(task_ids) != len(tasks):
+                    raise ValueError(
+                        "Generated task IDs are missing or duplicated."
+                    )
+
+                for task in tasks:
+
+                    if not isinstance(task, dict):
+                        raise ValueError("Invalid task format.")
+
+                    agent_id = str(task.get("agent_id", "")).strip()
+
+                    if agent_id not in AI_EMPLOYEES:
                         raise ValueError(
-                            "Gemini must generate at least 8 tasks. "
-                            "Please try again."
+                            f"Invalid AI Employee ID: {agent_id}"
                         )
 
-                    validated_tasks = []
+                    title = str(task.get("title", "")).strip()
 
-                    valid_priorities = [
-                        "Low",
-                        "Normal",
-                        "High",
-                        "Urgent"
+                    description = str(
+                        task.get("description", "")
+                    ).strip()
+
+                    if not title or not description:
+                        raise ValueError(
+                            "A generated task has missing title or description."
+                        )
+
+                    priority = str(
+                        task.get("priority", "Normal")
+                    ).strip().title()
+
+                    if priority not in valid_priorities:
+                        priority = "Normal"
+
+                    dependencies = task.get("depends_on", [])
+
+                    if not isinstance(dependencies, list):
+                        dependencies = []
+
+                    dependencies = [
+                        str(dep)
+                        for dep in dependencies
+                        if str(dep) in task_ids
+                        and str(dep) != str(task.get("task_id"))
                     ]
 
-                    task_ids = {
-                        str(task.get("task_id"))
-                        for task in tasks
-                        if isinstance(task, dict)
-                        and task.get("task_id")
-                    }
-
-                    if len(task_ids) != len(tasks):
-                        raise ValueError(
-                            "Generated task IDs are missing or duplicated."
-                        )
-
-                    for task in tasks:
-
-                        if not isinstance(task, dict):
-                            raise ValueError("Invalid task format.")
-
-                        agent_id = str(task.get("agent_id", "")).strip()
-
-                        if agent_id not in AI_EMPLOYEES:
-                            raise ValueError(
-                                f"Invalid AI Employee ID: {agent_id}"
-                            )
-
-                        title = str(task.get("title", "")).strip()
-                        description = str(
-                            task.get("description", "")
-                        ).strip()
-
-                        if not title or not description:
-                            raise ValueError(
-                                "A generated task has missing title or description."
-                            )
-
-                        priority = str(
-                            task.get("priority", "Normal")
-                        ).strip().title()
-
-                        if priority not in valid_priorities:
-                            priority = "Normal"
-
-                        dependencies = task.get("depends_on", [])
-
-                        if not isinstance(dependencies, list):
-                            dependencies = []
-
-                        dependencies = [
-                            str(dep)
-                            for dep in dependencies
-                            if str(dep) in task_ids
-                            and str(dep) != str(task.get("task_id"))
-                        ]
-
-                        validated_tasks.append({
-                            "task_id": str(task["task_id"]),
-                            "title": title,
-                            "task_type": str(
-                                task.get("task_type", "Other")
-                            ),
-                            "agent_id": agent_id,
-                            "description": description,
-                            "priority": priority,
-                            "depends_on": dependencies
-                        })
-
-                    st.session_state.generated_tasks = validated_tasks
-
-                    st.session_state.generated_project = {
-                        "id": str(selected_project["id"]),
-                        "client_id": (
-                            str(selected_project["client_id"])
-                            if selected_project.get("client_id")
-                            else None
+                    validated_tasks.append({
+                        "task_id": str(task["task_id"]),
+                        "title": title,
+                        "task_type": str(
+                            task.get("task_type", "Other")
                         ),
-                        "project_name": selected_project.get(
-                            "project_name"
-                        )
-                    }
-
-                    st.success(
-                        f"{len(validated_tasks)} tasks generated successfully!"
-                    )
-
-                except Exception as e:
-
-                    st.error(f"Task generation failed: {e}")
-    # ==================================================
-    # GENERATED TASK PREVIEW
-    # ==================================================
-
-    if st.session_state.generated_tasks:
-
-        st.divider()
-
-        st.subheader("Generated Task Review")
-
-        project_info = st.session_state.generated_project
-
-        st.info(
-            f"Project: {project_info['project_name']}"
-        )
-
-        st.caption(
-            "Review the tasks before saving them to Supabase."
-        )
-
-        edited_tasks = []
-
-        for index, task in enumerate(
-            st.session_state.generated_tasks
-        ):
-
-            with st.expander(
-                f"{task['task_id']} — {task['title']} "
-                f"({task['agent_id']})",
-                expanded=False
-            ):
-
-                title = st.text_input(
-                    "Task Title",
-                    value=task["title"],
-                    key=f"auto_title_{index}"
-                )
-
-                agent_id = st.selectbox(
-                    "Assigned AI Employee",
-                    list(AI_EMPLOYEES.keys()),
-                    index=list(AI_EMPLOYEES.keys()).index(
-                        task["agent_id"]
-                    ),
-                    format_func=lambda x: f"{x} - {AI_EMPLOYEES[x]}",
-                    key=f"auto_agent_{index}"
-                )
-
-                task_type = st.text_input(
-                    "Task Type",
-                    value=task["task_type"],
-                    key=f"auto_type_{index}"
-                )
-
-                description = st.text_area(
-                    "Description",
-                    value=task["description"],
-                    height=130,
-                    key=f"auto_description_{index}"
-                )
-
-                priority = st.selectbox(
-                    "Priority",
-                    ["Low", "Normal", "High", "Urgent"],
-                    index=["Low", "Normal", "High", "Urgent"].index(
-                        task["priority"]
-                    ),
-                    key=f"auto_priority_{index}"
-                )
-
-                st.write(
-                    "**Dependencies:**",
-                    ", ".join(task["depends_on"]) or "None"
-                )
-
-                edited_tasks.append({
-                    **task,
-                    "title": title.strip(),
-                    "agent_id": agent_id,
-                    "task_type": task_type.strip(),
-                    "description": description.strip(),
-                    "priority": priority
-                })
-
-        st.divider()
-
-        if st.button(
-            "💾 Confirm & Assign All Tasks",
-            type="primary",
-            use_container_width=True
-        ):
-
-            if any(
-                not task["title"] or not task["description"]
-                for task in edited_tasks
-            ):
-
-                st.error(
-                    "Every task must have a title and description."
-                )
-
-            else:
-
-                project_info = st.session_state.generated_project
-
-                database_tasks = []
-
-                for task in edited_tasks:
-
-                    database_tasks.append({
-                        "task_id": str(uuid.uuid4()),
-                        "client_id": project_info["client_id"],
-                        "agent_id": task["agent_id"],
-                        "task_type": task["task_type"],
-                        "title": task["title"],
-                        "description": task["description"],
-                        "input_payload": {
-                            "project_id": project_info["id"],
-                            "project_name": project_info["project_name"],
-                            "generated_task_id": task["task_id"]
-                        },
-                        "priority": task["priority"],
-                        "status": "Planned",
-                        "depends_on": task["depends_on"]
+                        "agent_id": agent_id,
+                        "description": description,
+                        "priority": priority,
+                        "depends_on": dependencies
                     })
 
-                try:
+                st.session_state.generated_tasks = validated_tasks
 
-                    result = (
-                        supabase.table("agent_tasks")
-                        .insert(database_tasks)
-                        .execute()
-                    )
+                st.session_state.generated_project = {
+                    "id": str(selected_project["id"]),
+                    "client_id": (
+                        str(selected_project["client_id"])
+                        if selected_project.get("client_id")
+                        else None
+                    ),
+                    "project_name": selected_project.get("project_name")
+                }
 
-                    if result.data:
+                st.success(
+                    f"{len(validated_tasks)} tasks generated successfully!"
+                )
 
-                        st.success(
-                            f"{len(result.data)} tasks assigned successfully!"
-                        )
-
-                        st.info(
-                            "Tasks saved with Planned status. "
-                            "Actual AI Employee execution is not yet implemented."
-                        )
-
-                        st.session_state.generated_tasks = []
-                        st.session_state.generated_project = None
-
-                        st.rerun()
-
-                    else:
-
-                        st.error(
-                            "Tasks were not saved. Please check Supabase."
-                        )
-
-                except Exception as e:
-
-                    st.error(
-                        f"Could not save generated tasks: {e}"
-                    )
+            except Exception as e:
+                st.error(f"Task generation failed: {e}")
 
 
 # ==================================================
-# MANUAL TASK ASSIGNMENT
+# GENERATED TASK PREVIEW
+# ==================================================
+
+if st.session_state.generated_tasks:
+
+    st.divider()
+
+    st.subheader("Generated Task Review")
+
+    project_info = st.session_state.generated_project
+
+    st.info(f"Project: {project_info['project_name']}")
+
+    st.caption("Review the tasks before saving them to Supabase.")
+
+    edited_tasks = []
+
+    for index, task in enumerate(st.session_state.generated_tasks):
+
+        with st.expander(
+            f"{task['task_id']} — {task['title']} ({task['agent_id']})",
+            expanded=False
+        ):
+
+            title = st.text_input(
+                "Task Title",
+                value=task["title"],
+                key=f"auto_title_{index}"
+            )
+
+            agent_id = st.selectbox(
+                "Assigned AI Employee",
+                list(AI_EMPLOYEES.keys()),
+                index=list(AI_EMPLOYEES.keys()).index(task["agent_id"]),
+                format_func=lambda x: f"{x} - {AI_EMPLOYEES[x]}",
+                key=f"auto_agent_{index}"
+            )
+
+            task_type = st.text_input(
+                "Task Type",
+                value=task["task_type"],
+                key=f"auto_type_{index}"
+            )
+
+            description = st.text_area(
+                "Description",
+                value=task["description"],
+                height=130,
+                key=f"auto_description_{index}"
+            )
+
+            priority = st.selectbox(
+                "Priority",
+                ["Low", "Normal", "High", "Urgent"],
+                index=["Low", "Normal", "High", "Urgent"].index(
+                    task["priority"]
+                ),
+                key=f"auto_priority_{index}"
+            )
+
+            st.write(
+                "**Dependencies:**",
+                ", ".join(task["depends_on"]) or "None"
+            )
+
+            edited_tasks.append({
+                **task,
+                "title": title.strip(),
+                "agent_id": agent_id,
+                "task_type": task_type.strip(),
+                "description": description.strip(),
+                "priority": priority
+            })
+
+    st.divider()
+
+    if st.button(
+        "💾 Confirm & Assign All Tasks",
+        type="primary",
+        use_container_width=True
+    ):
+
+        if any(
+            not task["title"] or not task["description"]
+            for task in edited_tasks
+        ):
+
+            st.error("Every task must have a title and description.")
+
+        else:
+
+            project_info = st.session_state.generated_project
+
+            database_tasks = []
+
+            for task in edited_tasks:
+
+                database_tasks.append({
+                    "task_id": str(uuid.uuid4()),
+                    "client_id": project_info["client_id"],
+                    "agent_id": task["agent_id"],
+                    "task_type": task["task_type"],
+                    "title": task["title"],
+                    "description": task["description"],
+                    "input_payload": {
+                        "project_id": project_info["id"],
+                        "project_name": project_info["project_name"],
+                        "generated_task_id": task["task_id"]
+                    },
+                    "priority": task["priority"],
+                    "status": "Planned",
+                    "depends_on": task["depends_on"]
+                })
+
+            try:
+
+                result = (
+                    supabase.table("agent_tasks")
+                    .insert(database_tasks)
+                    .execute()
+                )
+
+                if result.data:
+
+                    st.success(
+                        f"{len(result.data)} tasks assigned successfully!"
+                    )
+
+                    st.info(
+                        "Tasks saved with Planned status. "
+                        "Actual AI Employee execution is not yet implemented."
+                    )
+
+                    st.session_state.generated_tasks = []
+                    st.session_state.generated_project = None
+
+                    st.rerun()
+
+                else:
+
+                    st.error(
+                        "Tasks were not saved. Please check Supabase."
+                    )
+
+            except Exception as e:
+
+                st.error(f"Could not save generated tasks: {e}")
+
+
+# ==================================================
+# SECTION 2: MANUAL TASK ASSIGNMENT
 # ==================================================
 
 st.divider()
+
 st.subheader("✍️ Manual Task Assignment")
-st.caption("Use this form only when the Project Manager needs to assign a task manually.")
+
+st.caption(
+    "Project Manager can manually assign a task to an AI Employee."
+)
 
 with st.form("manual_task_assignment_form"):
 
@@ -607,24 +573,38 @@ with st.form("manual_task_assignment_form"):
         list(employee_options.keys())
     )
 
-    manual_task = st.text_input(
+    manual_task = st.text_area(
         "Task",
-        placeholder="Enter the task details..."
+        placeholder="Enter the task details...",
+        height=100
     )
 
-    deadline = st.date_input("Deadline")
+    deadline = st.date_input(
+        "Deadline",
+        min_value=__import__("datetime").date.today()
+    )
+
+    manual_priority = st.selectbox(
+        "Priority",
+        ["Low", "Normal", "High", "Urgent"],
+        index=1
+    )
 
     submitted = st.form_submit_button(
         "Submit Task",
-        type="primary"
+        type="primary",
+        use_container_width=True
     )
+
 
 if submitted:
 
     if not manual_task.strip():
-        st.error("Please enter a task.")
+
+        st.error("Please enter the task details.")
 
     else:
+
         task_data = {
             "task_id": str(uuid.uuid4()),
             "agent_id": employee_options[selected_employee],
@@ -636,12 +616,13 @@ if submitted:
                 "assigned_by": "Project Manager",
                 "deadline": deadline.isoformat()
             },
-            "priority": "Normal",
+            "priority": manual_priority,
             "status": "Planned",
             "depends_on": []
         }
 
         try:
+
             result = (
                 supabase.table("agent_tasks")
                 .insert(task_data)
@@ -649,95 +630,94 @@ if submitted:
             )
 
             if result.data:
+
                 st.success(
                     f"Task successfully assigned to {selected_employee}!"
                 )
+
                 st.write("**Task ID:**", task_data["task_id"])
                 st.write("**Deadline:**", deadline.isoformat())
+                st.write("**Status:**", "Planned")
+
             else:
+
                 st.error("Task could not be saved to Supabase.")
 
         except Exception as e:
+
             st.error(f"Manual task assignment failed: {e}")
 
 
 # ==================================================
-# RECENT ASSIGNED TASKS
+# SECTION 3: RECENT ASSIGNED TASKS
 # ==================================================
 
-with recent_tab:
+st.divider()
 
-    st.subheader("Recently Assigned Tasks")
+st.subheader("📋 Recently Assigned Tasks")
 
-    try:
+try:
 
-        result = (
-            supabase.table("agent_tasks")
-            .select("*")
-            .order("created_at", desc=True)
-            .limit(30)
-            .execute()
-        )
+    result = (
+        supabase.table("agent_tasks")
+        .select("*")
+        .order("created_at", desc=True)
+        .limit(30)
+        .execute()
+    )
 
-        tasks = result.data or []
+    tasks = result.data or []
 
-        if tasks:
+    if tasks:
 
-            for task in tasks:
+        for task in tasks:
 
-                agent_id = task.get("agent_id", "Unknown")
+            agent_id = task.get("agent_id", "Unknown")
 
-                with st.expander(
-                    f"{agent_id} — {task.get('title', 'Untitled Task')}"
-                ):
+            with st.expander(
+                f"{agent_id} — {task.get('title', 'Untitled Task')}"
+            ):
 
+                st.write("**Task ID:**", task.get("task_id"))
+
+                st.write(
+                    "**Employee:**",
+                    AI_EMPLOYEES.get(agent_id, "Unknown Employee")
+                )
+
+                st.write("**Task Type:**", task.get("task_type"))
+
+                st.write("**Priority:**", task.get("priority"))
+
+                st.write("**Status:**", task.get("status"))
+
+                st.write(
+                    "**Client:**",
+                    client_names.get(
+                        str(task.get("client_id")),
+                        "No specific client"
+                    )
+                )
+
+                st.write("**Description:**", task.get("description"))
+
+                st.write(
+                    "**Dependencies:**",
+                    task.get("depends_on") or []
+                )
+
+                payload = task.get("input_payload") or {}
+
+                if isinstance(payload, dict) and payload.get("deadline"):
                     st.write(
-                        "**Task ID:**",
-                        task.get("task_id")
+                        "**Deadline:**",
+                        payload.get("deadline")
                     )
 
-                    st.write(
-                        "**Employee:**",
-                        AI_EMPLOYEES.get(agent_id, "Unknown Employee")
-                    )
+    else:
 
-                    st.write(
-                        "**Task Type:**",
-                        task.get("task_type")
-                    )
+        st.info("No tasks have been assigned yet.")
 
-                    st.write(
-                        "**Priority:**",
-                        task.get("priority")
-                    )
+except Exception as e:
 
-                    st.write(
-                        "**Status:**",
-                        task.get("status")
-                    )
-
-                    st.write(
-                        "**Client:**",
-                        client_names.get(
-                            str(task.get("client_id")),
-                            "No specific client"
-                        )
-                    )
-
-                    st.write(
-                        "**Description:**",
-                        task.get("description")
-                    )
-
-                    st.write(
-                        "**Dependencies:**",
-                        task.get("depends_on") or []
-                    )
-
-        else:
-
-            st.info("No tasks have been assigned yet.")
-
-    except Exception as e:
-
-        st.error(f"Could not load tasks: {e}")
+    st.error(f"Could not load tasks: {e}")

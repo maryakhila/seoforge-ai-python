@@ -597,78 +597,77 @@ with automatic_tab:
 
 
 # ==================================================
-# MANUAL TASK ASSIGNMENT
+# MANUAL TASK ASSIGNMENT - LEAD GENERATOR ONLY
 # ==================================================
 
 with manual_tab:
 
-    st.subheader("Create New Task")
+    st.subheader("Manual Task Assignment – Lead Generator")
 
-    with st.form("assign_task_form"):
+    st.write(
+        "Create and assign a task manually to the Lead Generator AI Employee."
+    )
 
-        employee_options = {
-            f"{agent_id} - {name}": agent_id
-            for agent_id, name in AI_EMPLOYEES.items()
-        }
+    lead_generator_id = "AGT-01"
+    lead_generator_name = AI_EMPLOYEES[lead_generator_id]
 
-        employee_name = st.selectbox(
-            "Select AI Employee",
-            list(employee_options.keys())
+    st.info(
+        f"This form assigns tasks only to {lead_generator_id} - "
+        f"{lead_generator_name}."
+    )
+
+    client_options = {
+        "No specific client": None
+    }
+
+    for client in clients:
+
+        label = (
+            f"{client.get('company_name', 'Unnamed Client')} "
+            f"({client.get('id')})"
         )
 
-        client_options = {
-            "No specific client": None
-        }
+        client_options[label] = str(client["id"])
 
-        for client in clients:
-
-            label = (
-                f"{client.get('company_name', 'Unnamed Client')} "
-                f"({client.get('id')})"
-            )
-
-            client_options[label] = str(client["id"])
+    with st.form("manual_lead_generator_task_form"):
 
         selected_client = st.selectbox(
             "Select Client",
-            list(client_options.keys())
+            list(client_options.keys()),
+            key="manual_lead_generator_client"
         )
 
         task_title = st.text_input(
             "Task Title",
-            placeholder="Example: Perform website SEO audit"
+            placeholder="Example: Generate leads for digital marketing agencies",
+            key="manual_lead_generator_title"
         )
 
-        task_type = st.selectbox(
+        st.text_input(
             "Task Type",
-            [
-                "SEO Audit",
-                "SEO Strategy",
-                "Keyword Research",
-                "Content Strategy",
-                "Content Writing",
-                "Technical SEO",
-                "Website Development",
-                "Lead Generation",
-                "Link Building",
-                "Digital PR",
-                "AEO / GEO / Local SEO",
-                "Other"
-            ]
+            value="Lead Generation",
+            disabled=True,
+            key="manual_lead_generator_type"
         )
 
         description = st.text_area(
             "Task Description",
-            placeholder="Explain what the AI Employee needs to do..."
+            placeholder=(
+                "Describe the target industry, location, audience, "
+                "and lead information required..."
+            ),
+            height=150,
+            key="manual_lead_generator_description"
         )
 
         priority = st.selectbox(
             "Priority",
-            ["Low", "Normal", "High", "Urgent"]
+            ["Low", "Normal", "High", "Urgent"],
+            key="manual_lead_generator_priority"
         )
 
         submitted = st.form_submit_button(
-            "Assign Task",
+            "Assign Task to Lead Generator",
             type="primary",
             use_container_width=True
         )
@@ -688,10 +687,14 @@ with manual_tab:
             task_data = {
                 "task_id": str(uuid.uuid4()),
                 "client_id": client_options[selected_client],
-                "agent_id": employee_options[employee_name],
-                "task_type": task_type,
+                "agent_id": lead_generator_id,
+                "task_type": "Lead Generation",
                 "title": task_title.strip(),
                 "description": description.strip(),
+                "input_payload": {
+                    "assignment_method": "manual",
+                    "assigned_by": "Project Manager"
+                },
                 "priority": priority,
                 "status": "Planned",
                 "depends_on": []
@@ -708,21 +711,24 @@ with manual_tab:
                 if result.data:
 
                     st.success(
-                        f"Task assigned to {employee_name}!"
+                        "Task successfully assigned to Lead Generator!"
                     )
 
-                    st.info(
-                        "Task saved with Planned status. "
-                        "AI execution is not yet implemented."
+                    st.write("**Task ID:**", task_data["task_id"])
+                    st.write(
+                        "**Assigned Employee:**",
+                        f"{lead_generator_id} - {lead_generator_name}"
                     )
+                    st.write("**Task Type:**", "Lead Generation")
+                    st.write("**Status:**", "Planned")
 
                 else:
 
-                    st.error("Task could not be saved.")
+                    st.error("Task could not be saved to Supabase.")
 
             except Exception as e:
 
-                st.error(f"Task assignment failed: {e}")
+                st.error(f"Manual task assignment failed: {e}")
 
 
 # ==================================================

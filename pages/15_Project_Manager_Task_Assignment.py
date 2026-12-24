@@ -1,7 +1,9 @@
+
 import streamlit as st
 import uuid
 import json
 import re
+from datetime import date
 
 from services.supabase_service import get_supabase_client
 from services.gemini_service import generate_text, is_gemini_configured
@@ -19,7 +21,7 @@ st.set_page_config(
 
 st.title("📝 AI Task Assignment")
 st.caption(
-    "Generate SEO tasks automatically and assign them to AI Employees."
+    "Generate SEO tasks automatically and manually assign tasks to AI Employees."
 )
 
 
@@ -561,33 +563,37 @@ st.caption(
     "Project Manager can manually assign a task to an AI Employee."
 )
 
-with st.form("manual_task_assignment_form"):
+employee_options = {
+    f"{agent_id} - {name}": agent_id
+    for agent_id, name in AI_EMPLOYEES.items()
+}
 
-    employee_options = {
-        f"{agent_id} - {name}": agent_id
-        for agent_id, name in AI_EMPLOYEES.items()
-    }
+with st.form("manual_task_assignment_form"):
 
     selected_employee = st.selectbox(
         "Assign To",
-        list(employee_options.keys())
+        list(employee_options.keys()),
+        key="manual_assign_employee"
     )
 
     manual_task = st.text_area(
         "Task",
         placeholder="Enter the task details...",
-        height=100
+        height=100,
+        key="manual_task_description"
     )
 
     deadline = st.date_input(
         "Deadline",
-        min_value=__import__("datetime").date.today()
+        min_value=date.today(),
+        key="manual_task_deadline"
     )
 
     manual_priority = st.selectbox(
         "Priority",
         ["Low", "Normal", "High", "Urgent"],
-        index=1
+        index=1,
+        key="manual_task_priority"
     )
 
     submitted = st.form_submit_button(

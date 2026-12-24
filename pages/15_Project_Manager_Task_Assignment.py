@@ -425,80 +425,6 @@ with automatic_tab:
 
                     st.error(f"Task generation failed: {e}")
     # ==================================================
-    # MANUAL TASK ASSIGNMENT
-    # ==================================================
-
-    st.divider()
-    st.subheader("✍️ Manual Task Assignment")
-
-    with st.form("manual_task_assignment_form"):
-
-        employee_options = {
-            f"{agent_id} - {name}": agent_id
-            for agent_id, name in AI_EMPLOYEES.items()
-        }
-
-        selected_employee = st.selectbox(
-            "Assign To",
-            list(employee_options.keys())
-        )
-
-        manual_task = st.text_input(
-            "Task",
-            placeholder="Enter the task details..."
-        )
-
-        deadline = st.date_input(
-            "Deadline"
-        )
-
-        submitted = st.form_submit_button(
-            "Submit Task",
-            type="primary"
-        )
-
-    if submitted:
-
-        if not manual_task.strip():
-
-            st.error("Please enter a task.")
-
-        else:
-
-            task_data = {
-                "task_id": str(uuid.uuid4()),
-                "agent_id": employee_options[selected_employee],
-                "task_type": "Manual Assignment",
-                "title": manual_task.strip(),
-                "description": manual_task.strip(),
-                "input_payload": {
-                    "assignment_method": "manual",
-                    "assigned_by": "Project Manager",
-                    "deadline": deadline.isoformat()
-                },
-                "priority": "Normal",
-                "status": "Planned",
-                "depends_on": []
-            }
-
-            try:
-
-                result = (
-                    supabase.table("agent_tasks")
-                    .insert(task_data)
-                    .execute()
-                )
-
-                if result.data:
-                    st.success(
-                        f"Task assigned successfully to {selected_employee}!"
-                    )
-                else:
-                    st.error("Task could not be saved.")
-
-            except Exception as e:
-                st.error(f"Task assignment failed: {e}")
-    # ==================================================
     # GENERATED TASK PREVIEW
     # ==================================================
 
@@ -662,157 +588,77 @@ with automatic_tab:
 
 
 # ==================================================
-# MANUAL TASK ASSIGNMENT - LEAD GENERATOR ONLY
+# MANUAL TASK ASSIGNMENT
 # ==================================================
 
-with manual_tab:
+st.divider()
+st.subheader("✍️ Manual Task Assignment")
+st.caption("Use this form only when the Project Manager needs to assign a task manually.")
 
-    st.subheader("Manual Task Assignment – Lead Generator")
+with st.form("manual_task_assignment_form"):
 
-    st.write(
-        "Project Manager can manually assign a task "
-        "to the Lead Generator AI Employee."
+    employee_options = {
+        f"{agent_id} - {name}": agent_id
+        for agent_id, name in AI_EMPLOYEES.items()
+    }
+
+    selected_employee = st.selectbox(
+        "Assign To",
+        list(employee_options.keys())
     )
 
-    st.success(
-        "Selected Employee: AGT-01 - Lead Generator Agent"
+    manual_task = st.text_input(
+        "Task",
+        placeholder="Enter the task details..."
     )
 
-    with st.form("manual_lead_generator_task_form"):
+    deadline = st.date_input("Deadline")
 
-        client_options = {
-            "No specific client": None
+    submitted = st.form_submit_button(
+        "Submit Task",
+        type="primary"
+    )
+
+if submitted:
+
+    if not manual_task.strip():
+        st.error("Please enter a task.")
+
+    else:
+        task_data = {
+            "task_id": str(uuid.uuid4()),
+            "agent_id": employee_options[selected_employee],
+            "task_type": "Manual Assignment",
+            "title": manual_task.strip(),
+            "description": manual_task.strip(),
+            "input_payload": {
+                "assignment_method": "manual",
+                "assigned_by": "Project Manager",
+                "deadline": deadline.isoformat()
+            },
+            "priority": "Normal",
+            "status": "Planned",
+            "depends_on": []
         }
 
-        for client in clients:
-
-            label = (
-                f"{client.get('company_name', 'Unnamed Client')} "
-                f"({client.get('id')})"
+        try:
+            result = (
+                supabase.table("agent_tasks")
+                .insert(task_data)
+                .execute()
             )
 
-            client_options[label] = str(client["id"])
-
-        selected_client = st.selectbox(
-            "Select Client",
-            list(client_options.keys()),
-            key="manual_lead_client"
-        )
-
-        task_title = st.text_input(
-            "Task Title",
-            placeholder="Example: Generate leads for digital marketing agencies",
-            key="manual_lead_title"
-        )
-
-        st.text_input(
-            "Task Type",
-            value="Lead Generation",
-            disabled=True,
-            key="manual_lead_task_type"
-        )
-
-        description = st.text_area(
-            "Task Description",
-            placeholder=(
-                "Describe the target audience, industry, "
-                "location and lead requirements..."
-            ),
-            height=150,
-            key="manual_lead_description"
-        )
-
-        priority = st.selectbox(
-            "Priority",
-            ["Low", "Normal", "High", "Urgent"],
-            index=2,
-            key="manual_lead_priority"
-        )
-
-        submitted = st.form_submit_button(
-            "Assign Task to Lead Generator",
-            type="primary",
-            use_container_width=True
-        )
-
-    if submitted:
-
-        if not task_title.strip():
-
-            st.error("Please enter a task title.")
-
-        elif not description.strip():
-
-            st.error("Please enter a task description.")
-
-        else:
-
-            task_data = {
-                "task_id": str(uuid.uuid4()),
-                "client_id": client_options[selected_client],
-                "agent_id": "AGT-01",
-                "task_type": "Lead Generation",
-                "title": task_title.strip(),
-                "description": description.strip(),
-                "input_payload": {
-                    "assignment_method": "manual",
-                    "assigned_by": "Project Manager"
-                },
-                "priority": priority,
-                "status": "Planned",
-                "depends_on": []
-            }
-
-            try:
-
-                result = (
-                    supabase.table("agent_tasks")
-                    .insert(task_data)
-                    .execute()
+            if result.data:
+                st.success(
+                    f"Task successfully assigned to {selected_employee}!"
                 )
+                st.write("**Task ID:**", task_data["task_id"])
+                st.write("**Deadline:**", deadline.isoformat())
+            else:
+                st.error("Task could not be saved to Supabase.")
 
-                if result.data:
-
-                    st.success(
-                        "Task successfully assigned to Lead Generator!"
-                    )
-
-                    st.write(
-                        "**Task ID:**",
-                        task_data["task_id"]
-                    )
-
-                    st.write(
-                        "**Employee:**",
-                        "Lead Generator Agent (AGT-01)"
-                    )
-
-                    st.write(
-                        "**Task Type:**",
-                        "Lead Generation"
-                    )
-
-                    st.write(
-                        "**Priority:**",
-                        priority
-                    )
-
-                    st.write(
-                        "**Status:**",
-                        "Planned"
-                    )
-
-                else:
-
-                    st.error(
-                        "Task could not be saved to Supabase."
-                    )
-
-            except Exception as e:
-
-                st.error(
-                    f"Manual task assignment failed: {e}"
-                )
+        except Exception as e:
+            st.error(f"Manual task assignment failed: {e}")
 
 
 # ==================================================

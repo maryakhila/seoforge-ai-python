@@ -1,9 +1,10 @@
 
 import os
 import html
+import json
 import base64
 
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 from email.mime.text import MIMEText
 
@@ -15,17 +16,30 @@ from googleapiclient.discovery import build
 
 TZ = ZoneInfo("Europe/Riga")
 
-SCOPES = [
-    "https://www.googleapis.com/auth/gmail.send"
-]
+SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
+
+
+def format_value(value):
+    if value is None:
+        return "-"
+
+    if isinstance(value, (dict, list)):
+        value = json.dumps(
+            value,
+            ensure_ascii=False,
+            indent=2,
+            default=str
+        )
+
+    return html.escape(str(value)).replace("\n", "<br>")
 
 
 def main():
 
     now = datetime.now(TZ)
 
-    # Manual run: allow testing at any time.
-    # Scheduled run: only at 6 PM Riga time.
+    # Scheduled execution only at 6 PM Riga time.
+    # Manual GitHub workflow execution is allowed anytime.
     if (
         now.hour != 18
         and os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch"
@@ -33,13 +47,12 @@ def main():
         print(f"Not report time in Riga: {now}")
         return
 
-    # Connect to Supabase
     supabase = create_client(
         os.environ["SUPABASE_URL"],
         os.environ["SUPABASE_SERVICE_KEY"]
     )
 
-    # Get Gmail refresh token from Supabase
+    # Gmail refresh token
     result = (
         supabase.table("gmail_integrations")
         .select("refresh_token")
@@ -49,15 +62,11 @@ def main():
     )
 
     if not result.data:
-        raise RuntimeError("Gmail is not connected in Supabase.")
+        raise RuntimeError("Gmail is not connected.")
 
-    refresh_token = result.data[0]["refresh_token"]
-
-  
-    # Gmail authentication
     credentials = Credentials(
         token=None,
-        refresh_token=refresh_token,
+        refresh_token=result.data[0]["refresh_token"],
         token_uri="https://oauth2.googleapis.com/token",
         client_id=os.environ["GMAIL_CLIENT_ID"],
         client_secret=os.environ["GMAIL_CLIENT_SECRET"],
@@ -72,160 +81,142 @@ def main():
         credentials=credentials
     )
 
-    # Get report recipient from GitHub Secret
     manager_email = os.environ["MANAGER_EMAIL"]
 
-    # Get tasks from Supabase
+    # Today's date in Riga timezone
+    today = now.date()
+
+    start_local = datetime.combine(
+        today, time.min, tzinfo=TZ
+    )
+
+    end_local = datetime.combine(
+        today, time.max, tzinfo=TZ
+    )
+
+    start_utc = start_local.astimezone(
+        timezone.utc
+    ).isoformat()
+
+    # Exclusive upper boundary: next midnight
+    end_utc = (
+        datetime.combine(
+            today, time.min, tzinfo=TZ
+        ).replace(day=today.day)
+    )
+
+    from datetime import timedelta
+    end_utc = (
+        start_local + timedelta(days=1)
+    ).astimezone(timezone.utc).isoformat()
+
+    # Fetch all columns for tasks updated today
     response = (
         supabase.table("agent_tasks")
-        .select(
-            "agent_id,client_id,task_type,title,priority,status,"
-            "created_at,started_at,completed_at"
-        )
+        .select("*")
+        .gte("updated_at", start_utc)
+        .lt("updated_at", end_utc)
+        .order("updated_at")
         .execute()
     )
 
     tasks = response.data or []
 
-    today = now.date()
+    # Status summary
+    def normalize(value):
+        return str(value or "").strip().lower().replace(" ", "_")
 
+    completed = sum(
+        1 for task in tasks
+        if normalize(task.get("status")) in
+        ("completed", "complete", "done")
+    )
 
-    # Check whether a task belongs to today
-    def belongs_to_today(task):
+    pending = sum(
+        1 for task in tasks
+        if normalize(task.get("status")) in
+        ("pending", "planned")
+    )
 
-        for field in (
-            "created_at",
-            "started_at",
-            "completed_at"
-        ):
+    in_progress = sum(
+        1 for task in tasks
+        if normalize(task.get("status")) in
+        ("in_progress", "progress")
+    )
 
-            value = task.get(field)
-
-            if not value:
-                continue
-
-            parsed = datetime.fromisoformat(
-                value.replace("Z", "+00:00")
-            )
-
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(
-                    tzinfo=timezone.utc
-                )
-
-            if parsed.astimezone(TZ).date() == today:
-                return True
-
-        return False
-
-    daily_tasks = [
-        task for task in tasks
-        if belongs_to_today(task)
+    # Include every column returned by Supabase
+    columns = list(tasks[0].keys()) if tasks else [
+        "task_id", "client_id", "agent_id",
+        "task_type", "title", "description",
+        "input_payload", "output_summary",
+        "output_payload", "priority", "status",
+        "depends_on", "api_cost", "created_at",
+        "started_at", "completed_at", "updated_at"
     ]
 
-    # Task summary
-    completed = sum(
-        1 for task in daily_tasks
-        if (task.get("status") or "").lower() == "complete"
+    headers = "".join(
+        f"<th>{html.escape(column)}</th>"
+        for column in columns
     )
 
-    planned = sum(
-        1 for task in daily_tasks
-        if (task.get("status") or "").lower() == "planned"
-    )
-
-    progress = sum(
-        1 for task in daily_tasks
-        if (task.get("status") or "").lower() == "progress"
-    )
-
-    total = len(daily_tasks)
-
-    # Build HTML table
     rows = ""
 
-    for task in daily_tasks:
+    for task in tasks:
+        cells = "".join(
+            f"<td>{format_value(task.get(column))}</td>"
+            for column in columns
+        )
 
-        rows += f"""
-        <tr>
-            <td>{html.escape(str(task.get('agent_id') or '-'))}</td>
-            <td>{html.escape(str(task.get('title') or '-'))}</td>
-            <td>{html.escape(str(task.get('task_type') or '-'))}</td>
-            <td>{html.escape(str(task.get('priority') or '-'))}</td>
-            <td>{html.escape(str(task.get('status') or '-'))}</td>
-            <td>{html.escape(str(task.get('created_at') or '-'))}</td>
-            <td>{html.escape(str(task.get('completed_at') or '-'))}</td>
-        </tr>
-        """
+        rows += f"<tr>{cells}</tr>"
 
     if not rows:
+        rows = (
+            f'<tr><td colspan="{len(columns)}">'
+            "No task updates recorded today."
+            "</td></tr>"
+        )
 
-        rows = """
-        <tr>
-            <td colspan="7">No tasks recorded today.</td>
-        </tr>
-        """
-
-    # Create daily report
     report = f"""
     <html>
     <body>
-
         <h2>SEOForge AI - Daily Employee Report</h2>
 
-        <p>
-            <b>Date:</b>
-            {today.strftime('%d-%m-%Y')}
-        </p>
+        <p><b>Date:</b> {today.strftime('%d-%m-%Y')}</p>
+        <p><b>Report Time:</b> {now.strftime('%I:%M %p')} Riga Time</p>
 
         <h3>Daily Summary</h3>
 
         <ul>
-            <li>Total Tasks: {total}</li>
+            <li>Total Updated Tasks: {len(tasks)}</li>
             <li>Completed: {completed}</li>
-            <li>Pending (Planned): {planned}</li>
-            <li>In Progress: {progress}</li>
+            <li>Pending: {pending}</li>
+            <li>In Progress: {in_progress}</li>
         </ul>
 
-        <h3>Task Details</h3>
+        <h3>All Employee Task Details</h3>
 
-        <table border="1" cellpadding="7" cellspacing="0">
-
-            <tr>
-                <th>Agent ID</th>
-                <th>Task</th>
-                <th>Task Type</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Created At</th>
-                <th>Completed At</th>
-            </tr>
-
-            {rows}
-
+        <table border="1" cellpadding="7"
+               cellspacing="0"
+               style="border-collapse:collapse;
+                      font-size:12px;">
+            <thead>
+                <tr>{headers}</tr>
+            </thead>
+            <tbody>
+                {rows}
+            </tbody>
         </table>
 
         <br>
-
-        <p>
-            Generated automatically by SEOForge AI.
-        </p>
-
+        <p>Generated automatically by SEOForge AI.</p>
     </body>
     </html>
     """
 
-    # Prepare email
-    message = MIMEText(
-        report,
-        "html",
-        "utf-8"
-    )
-
+    message = MIMEText(report, "html", "utf-8")
     message["to"] = manager_email
-
     message["subject"] = (
-        f"SEOForge AI Daily Report - "
+        f"SEOForge AI Daily Employee Report - "
         f"{today.strftime('%d-%m-%Y')}"
     )
 
@@ -233,14 +224,14 @@ def main():
         message.as_bytes()
     ).decode()
 
-    # Send email
     gmail.users().messages().send(
         userId="me",
         body={"raw": encoded}
     ).execute()
 
     print(
-        f"Daily report sent successfully to {manager_email}"
+        f"Daily report sent successfully. "
+        f"Tasks: {len(tasks)}"
     )
 
 

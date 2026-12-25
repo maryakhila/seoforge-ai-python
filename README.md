@@ -45,14 +45,14 @@ The application provides role-based dashboards for Admin, Project Manager, Emplo
 
 The system is designed around eight specialized AI employee roles.
 
-1. AGT-01 – SEO Director / Project Manager
-2. AGT-02 – Lead Generator / Marketing Agent
-3. AGT-03 – SEO Strategist / Consultant
-4. AGT-04 – SEO / Web Analytics Specialist
-5. AGT-05 – SEO Specialist / Executive
-6. AGT-06 – Technical SEO Specialist
-7. AGT-07 – SEO Content Writer / Strategist
-8. AGT-08 – Link Building / Digital PR Specialist
+1. AGT-01 – Lead Generator
+2. AGT-02 – SEO Strategist
+3. AGT-03 – Content Writer
+4. AGT-04 – SEO Executive
+5. AGT-05 – Technical SEO Specialist
+6. AGT-06 – Analytics Specialist
+7. AGT-07 – Link Builder
+8. AGT-08 – SEO Director
 
 Proposal generation and billing are application modules, not additional AI employees.
 
